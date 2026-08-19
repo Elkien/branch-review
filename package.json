@@ -1,7 +1,7 @@
 {
   "name": "branch-review",
   "displayName": "Branch Review",
-  "description": "Vedi ed edita tutti i file che hai toccato in questo branch, in un colpo solo, poi riporta le correzioni sul branch e committale.",
+  "description": "See and edit every file you touched on a branch in one go, then carry your fixes back onto it, ready to commit.",
   "version": "0.1.0",
   "publisher": "local",
   "license": "MIT",
@@ -29,13 +29,13 @@
       },
       {
         "command": "branchReview.abort",
-        "title": "Abort Review (scarta le correzioni)",
+        "title": "Abort Review (discard fixes)",
         "category": "Branch Review",
         "icon": "$(discard)"
       },
       {
         "command": "branchReview.pause",
-        "title": "Pause Review (per cambiare branch)",
+        "title": "Pause Review (to switch branch)",
         "category": "Branch Review",
         "icon": "$(debug-pause)"
       },
@@ -47,7 +47,7 @@
       },
       {
         "command": "branchReview.rebase",
-        "title": "Cambia punto di partenza",
+        "title": "Change Starting Point",
         "category": "Branch Review",
         "icon": "$(git-branch)"
       },
@@ -84,48 +84,48 @@
         "branchReview.baseBranch": {
           "type": "string",
           "default": "",
-          "description": "Branch di partenza preselezionato nel menu. Vuoto = propone quello da cui ti sei staccato piu' di recente."
+          "description": "Pre-selected starting branch. Empty = suggests the one you forked from most recently."
         },
         "branchReview.alwaysAskBase": {
           "type": "boolean",
           "default": false,
-          "description": "Chiedi sempre il branch di partenza invece di rilevarlo dal reflog."
+          "description": "Always ask for the starting branch instead of detecting it from the reflog."
         },
         "branchReview.tintWorkbench": {
           "type": "boolean",
           "default": true,
-          "description": "Colora barra di stato e barra del titolo mentre la review e' attiva."
+          "description": "Tint the status bar and title bar while a review is active."
         },
         "branchReview.tintColor": {
           "type": "string",
           "default": "#e2b203",
-          "description": "Colore della modalita' review."
+          "description": "Colour of review mode."
         },
         "branchReview.tintColorEscaped": {
           "type": "string",
           "default": "#c9372c",
-          "description": "Colore quando hai lasciato il branch volatile e la review e' fuori posto."
+          "description": "Colour used when you left the scratch branch and the review is adrift."
         },
         "branchReview.tempBranchPrefix": {
           "type": "string",
           "default": "_review/",
-          "description": "Prefisso del branch volatile creato durante la review."
+          "description": "Prefix of the scratch branch created during a review."
         },
         "branchReview.finishAction": {
           "type": "string",
           "enum": ["leave", "commit", "ask"],
           "enumDescriptions": [
-            "Lascia le correzioni nel working tree, pronte da committare",
-            "Crea subito un commit con le correzioni",
-            "Chiedi ogni volta"
+            "Leave the fixes in the working tree, ready to commit",
+            "Create a commit with the fixes right away",
+            "Ask every time"
           ],
           "default": "leave",
-          "description": "Cosa fare con le correzioni al termine della review."
+          "description": "What to do with the fixes when the review ends."
         },
         "branchReview.commitMessage": {
           "type": "string",
           "default": "review fixes",
-          "description": "Messaggio proposto per il commit di rifinitura."
+          "description": "Message proposed for the review commit."
         }
       }
     }

@@ -20,7 +20,7 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
     return stdout;
   } catch (e: any) {
     const stderr = (e?.stderr ?? '').toString().trim();
-    throw new GitError(`git ${args.join(' ')}: ${stderr || e?.message || 'errore sconosciuto'}`, stderr);
+    throw new GitError(`git ${args.join(' ')}: ${stderr || e?.message || 'unknown error'}`, stderr);
   }
 }
 
@@ -76,13 +76,13 @@ export async function workingTreeState(root: string): Promise<WorkingTreeState> 
       untracked.push(path);
     } else {
       tracked.push(path);
-      if (code[0] === 'R' || code[0] === 'C') { i++; } // il rename consuma il path sorgente
+      if (code[0] === 'R' || code[0] === 'C') { i++; } // a rename entry consumes the source path too
     }
   }
   return { tracked, untracked };
 }
 
-/** Merge/rebase/cherry-pick a meta' impediscono di spostare HEAD in sicurezza. */
+/** A half-finished merge/rebase/cherry-pick makes moving HEAD unsafe. */
 export async function inProgressOperation(root: string): Promise<string | null> {
   const dir = await gitDir(root);
   const { existsSync } = await import('fs');
@@ -105,13 +105,13 @@ export interface BranchRef {
   name: string;
   subject: string;
   date: string;
-  /** Punto di fork con HEAD: da li' parte il lavoro di questo branch. */
+  /** Fork point with HEAD: where this branch's work begins. */
   forkPoint: string | null;
-  /** Commit fatti su HEAD dopo il fork. 0 = questo branch ti contiene gia', niente da rivedere. */
+  /** Commits on HEAD after the fork. 0 = this branch already contains you, nothing to review. */
   ahead: number;
 }
 
-/** Solo branch locali: la review guarda il tuo lavoro, non lo stato del remoto. */
+/** Local branches only: the review looks at your work, not at the remote. */
 export async function localBranches(root: string, head: string, limit = 40): Promise<BranchRef[]> {
   const out = await git(
     root,
@@ -140,9 +140,9 @@ export async function localBranches(root: string, head: string, limit = 40): Pro
 }
 
 /**
- * Da dove è nato questo branch. Git non lo registra nel grafo, ma il reflog di HEAD sì:
- * la voce di checkout più vecchia verso questo branch è la sua creazione.
- * Informazione locale ed effimera: manca nei cloni freschi e scade con il reflog.
+ * Where this branch came from. Git does not record it in the graph, but HEAD's reflog does:
+ * the oldest checkout entry into this branch is its creation.
+ * Local and short-lived info: missing in fresh clones, expires with the reflog.
  */
 export async function parentFromReflog(root: string, branch: string): Promise<string | null> {
   const out = await tryGitLine(root, 'reflog', 'show', 'HEAD', '-n', '500', '--format=%gs');
@@ -152,18 +152,18 @@ export async function parentFromReflog(root: string, branch: string): Promise<st
   let found: string | null = null;
   for (const line of out.split('\n')) {
     const m = re.exec(line.trim());
-    if (m && m[1] !== branch) { found = m[1]; } // l'ultima trovata e' la piu' vecchia
+    if (m && m[1] !== branch) { found = m[1]; } // the last match is the oldest one
   }
   return found;
 }
 
-/** Salva le modifiche pendenti da parte e lascia il working tree pulito. */
+/** Puts pending changes aside and leaves the working tree clean. */
 export async function stashPush(root: string, message: string): Promise<string | null> {
   await git(root, 'stash', 'push', '--include-untracked', '-m', message);
   return tryGitLine(root, 'rev-parse', 'stash@{0}');
 }
 
-/** Posizione di uno stash nella lista, per poterlo togliere dopo averlo riapplicato. */
+/** Position of a stash in the list, so it can be dropped after being reapplied. */
 export async function stashIndexOf(root: string, sha: string): Promise<number | null> {
   const out = await tryGitLine(root, 'stash', 'list', '--format=%H');
   if (!out) { return null; }
@@ -183,7 +183,7 @@ export async function branchExists(root: string, name: string): Promise<boolean>
   return (await tryGitLine(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`)) !== null;
 }
 
-/** Path in cui il working tree differisce da un ref. */
+/** Paths where the working tree differs from a ref. */
 export async function diffNames(root: string, ref: string): Promise<string[]> {
   const out = await git(root, 'diff', '--name-only', '-z', ref);
   return out.split('\0').filter((p) => p !== '');
@@ -194,7 +194,7 @@ export async function diffNamesRange(root: string, from: string, to: string): Pr
   return out.split('\0').filter((p) => p !== '');
 }
 
-/** Lo stash che VS Code crea se accetti "Stash & Checkout" mentre la review è attiva. */
+/** The stash VS Code creates if you accept "Stash & Checkout" during a review. */
 export async function stashOfBranch(root: string, branch: string): Promise<string | null> {
   const out = await tryGitLine(root, 'stash', 'list', '--format=%H%x09%gs');
   if (!out) { return null; }
@@ -208,7 +208,7 @@ export async function stashOfBranch(root: string, branch: string): Promise<strin
   return null;
 }
 
-/** File creati dal branch: vanno marcati intent-to-add per non risultare untracked. */
+/** Files the branch created: they need intent-to-add or they show up as untracked. */
 export async function addedFiles(root: string, from: string, to: string): Promise<string[]> {
   const out = await git(root, 'diff', '--name-only', '--diff-filter=A', '-z', from, to);
   return out.split('\0').filter((p) => p !== '');

@@ -12,11 +12,11 @@ async function refreshScm(): Promise<void> {
   try {
     await vscode.commands.executeCommand('git.refresh');
   } catch {
-    // il pannello Git si aggiorna comunque da solo
+    // the Git panel refreshes on its own anyway
   }
 }
 
-/** Root del repo: preferisce il file aperto, poi la cartella di workspace. */
+/** Repo root: prefers the open file, then the workspace folder. */
 export async function resolveRepoRoot(): Promise<string | null> {
   const active = vscode.window.activeTextEditor?.document.uri;
   if (active?.scheme === 'file') {
@@ -34,20 +34,20 @@ export async function resolveRepoRoot(): Promise<string | null> {
   if (roots.length === 1) { return roots[0]; }
   const picked = await vscode.window.showQuickPick(
     roots.map((r) => ({ label: path.basename(r), description: r, root: r })),
-    { title: 'Branch Review: scegli il repository' }
+    { title: 'Branch Review: pick the repository' }
   );
   return picked?.root ?? null;
 }
 
-/** Scegli il branch da cui sei partito. Solo locali: il remoto non c'entra con questo lavoro. */
+/** Pick the branch you started from. Local only: the remote is irrelevant here. */
 async function pickBaseBranch(root: string, currentBranch: string, lastUsed?: string): Promise<string | null> {
   const branches = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Window, title: 'Branch Review: cerco il punto di partenza...' },
+    { location: vscode.ProgressLocation.Window, title: 'Branch Review: looking for the starting point...' },
     () => G.localBranches(root, currentBranch)
   );
   const configured = config().get<string>('baseBranch')?.trim();
 
-  // il branch di partenza piu' probabile e' quello da cui ti sei staccato piu' di recente
+  // the likeliest starting point is the branch you forked from most recently
   const usable = branches.filter((b) => b.forkPoint && b.ahead > 0);
   const closest = usable.slice().sort((a, b) => a.ahead - b.ahead)[0]?.name;
   const suggested = configured || closest;
@@ -69,31 +69,31 @@ async function pickBaseBranch(root: string, currentBranch: string, lastUsed?: st
     })
     .map((b) => {
       const tags: string[] = [];
-      if (lastUsed && b.name === lastUsed) { tags.push('ultimo usato'); }
-      if (suggested && b.name === suggested) { tags.push('punto di partenza più probabile'); }
+      if (lastUsed && b.name === lastUsed) { tags.push('last used'); }
+      if (suggested && b.name === suggested) { tags.push('likeliest starting point'); }
       const work =
         !b.forkPoint
-          ? 'nessuna storia in comune'
+          ? 'no common history'
           : b.ahead === 0
-            ? 'ti contiene già: non ci sarebbe nulla da rivedere'
-            : `${b.ahead} ${b.ahead === 1 ? 'commit' : 'commit'} tuoi da qui`;
+            ? 'already contains you: nothing to review'
+            : `${b.ahead} of your commits since here`;
       return {
         label: `$(git-branch) ${b.name}`,
         description: tags.join(', '),
-        detail: `${work}  ·  ultimo commit ${b.date}: ${b.subject}`,
+        detail: `${work}  ·  last commit ${b.date}: ${b.subject}`,
         ref: b.name
       };
     });
 
   items.push({
-    label: '$(edit) Inserisci un ref manualmente...',
-    detail: 'Tag, commit SHA o qualsiasi revisione git',
+    label: '$(edit) Enter a ref manually...',
+    detail: 'Tag, commit SHA or any git revision',
     manual: true
   });
 
   const picked = await vscode.window.showQuickPick(items, {
-    title: `Branch Review - da dove è partito "${currentBranch}"?`,
-    placeHolder: 'Scegli il branch di partenza: vedrai tutto quello che hai fatto da lì in poi',
+    title: `Branch Review - where did "${currentBranch}" start from?`,
+    placeHolder: 'Pick the starting branch: you will see everything you did since then',
     matchOnDescription: true,
     matchOnDetail: true,
     ignoreFocusOut: true
@@ -102,13 +102,13 @@ async function pickBaseBranch(root: string, currentBranch: string, lastUsed?: st
 
   if (picked.manual) {
     const manual = await vscode.window.showInputBox({
-      title: 'Branch Review - punto di partenza',
-      prompt: 'Branch, tag o commit da cui è partito il tuo lavoro',
+      title: 'Branch Review - starting point',
+      prompt: 'Branch, tag or commit your work started from',
       value: suggested ?? '',
       ignoreFocusOut: true,
       validateInput: async (v) => {
-        if (!v.trim()) { return 'Inserisci un ref'; }
-        return (await G.resolveCommit(root, v.trim())) ? null : 'Ref non risolvibile';
+        if (!v.trim()) { return 'Enter a ref'; }
+        return (await G.resolveCommit(root, v.trim())) ? null : 'Ref cannot be resolved';
       }
     });
     return manual?.trim() || null;
@@ -126,22 +126,22 @@ async function freeTempBranchName(root: string, base: string): Promise<string> {
     const candidate = `${base}-${i}`;
     if (!(await G.branchExists(root, candidate))) { return candidate; }
   }
-  throw new Error('Impossibile trovare un nome libero per il branch temporaneo.');
+  throw new Error('Could not find a free name for the temporary branch.');
 }
 
-/** Porta il repo in modalita' review: branch volatile, diff aggregato editabile in "Changes". */
+/** Puts the repo in review mode: scratch branch, whole diff editable under "Changes". */
 async function enterReviewMode(root: string, tempBranch: string, baseCommit: string, head: string): Promise<void> {
   await G.git(root, 'checkout', '-b', tempBranch);
-  // --mixed, non --soft: cosi' il diff finisce in "Changes" e i file si editano nel diff
+  // --mixed, not --soft: puts the diff under "Changes" so files stay editable
   await G.git(root, 'reset', '-q', '--mixed', baseCommit);
-  // senza intent-to-add i file creati dal branch tornerebbero untracked, e la patch finale li cancellerebbe
+  // without intent-to-add the new files go untracked, and the final patch would delete them
   const added = await G.addedFiles(root, baseCommit, head);
   for (let i = 0; i < added.length; i += 200) {
     await G.git(root, 'add', '-N', '--', ...added.slice(i, i + 200));
   }
 }
 
-/** Il branch di partenza secondo il reflog, tenuto solo se regge il confronto con HEAD. */
+/** The starting branch per the reflog, kept only if it holds up against HEAD. */
 async function detectParent(root: string, branch: string): Promise<string | null> {
   const candidate = await G.parentFromReflog(root, branch).catch(() => null);
   if (!candidate || !(await G.branchExists(root, candidate))) { return null; }
@@ -154,8 +154,8 @@ async function detectParent(root: string, branch: string): Promise<string | null
 function stashNote(state: ReviewState, restored: boolean): string {
   if (!state.autostash) { return ''; }
   return restored
-    ? ' Le modifiche che avevi in corso sono tornate al loro posto.'
-    : ` Attenzione: lo stash delle tue modifiche non si riapplica, recuperalo con: git stash apply ${state.autostash}`;
+    ? ' The work you had in progress is back in place.'
+    : ` Heads up: the stash of your changes will not reapply, recover it with: git stash apply ${state.autostash}`;
 }
 
 async function restoreAutostash(root: string, sha?: string): Promise<boolean> {
@@ -176,45 +176,45 @@ export async function startReview(
 ): Promise<ReviewState | null> {
   const root = await resolveRepoRoot();
   if (!root) {
-    vscode.window.showErrorMessage('Branch Review: nessun repository Git trovato nel workspace.');
+    vscode.window.showErrorMessage('Branch Review: no Git repository found in the workspace.');
     return null;
   }
   if (!(await G.hasCommits(root))) {
-    vscode.window.showErrorMessage('Branch Review: il repository non ha ancora commit.');
+    vscode.window.showErrorMessage('Branch Review: the repository has no commits yet.');
     return null;
   }
 
   const branch = await G.currentBranch(root);
   if (!branch) {
-    vscode.window.showErrorMessage('Branch Review: sei in HEAD detached. Passa su un branch prima di iniziare.');
+    vscode.window.showErrorMessage('Branch Review: you are on a detached HEAD. Check out a branch first.');
     return null;
   }
 
   const pending = await G.inProgressOperation(root);
   if (pending) {
-    vscode.window.showErrorMessage(`Branch Review: c'e' un ${pending} in corso. Concludilo prima di iniziare la review.`);
+    vscode.window.showErrorMessage(`Branch Review: a ${pending} is in progress. Finish it before starting a review.`);
     return null;
   }
 
-  // le modifiche in corso si mescolerebbero al diff del branch: le mettiamo da parte
+  // work in progress would blend into the branch diff, so we set it aside
   let autostash: string | undefined;
   const wt = await G.workingTreeState(root);
   if (wt.tracked.length > 0) {
     const choice = await vscode.window.showWarningMessage(
-      `Hai ${wt.tracked.length} file con modifiche non committate.`,
+      `You have ${wt.tracked.length} files with uncommitted changes.`,
       {
         modal: true,
         detail:
-          'Le metto da parte in uno stash e te le restituisco a fine review, ' +
-          'altrimenti si mescolerebbero al diff del branch e non le distingueresti più dalle correzioni.'
+          'I will stash them and hand them back when the review ends, ' +
+          'otherwise they would blend into the branch diff and you could not tell them from your fixes.'
       },
-      'Metti da parte e continua'
+      'Set aside and continue'
     );
-    if (choice !== 'Metti da parte e continua') { return null; }
+    if (choice !== 'Set aside and continue') { return null; }
     try {
       autostash = (await G.stashPush(root, `branch-review autostash (${branch})`)) ?? undefined;
     } catch (e: any) {
-      vscode.window.showErrorMessage(`Branch Review: stash fallito. ${e.message}`);
+      vscode.window.showErrorMessage(`Branch Review: stash failed. ${e.message}`);
       return null;
     }
   }
@@ -238,22 +238,22 @@ export async function startReview(
 
   const baseTip = await G.resolveCommit(root, baseRef);
   if (!baseTip) {
-    vscode.window.showErrorMessage(`Branch Review: ref "${baseRef}" non risolvibile.`);
+    vscode.window.showErrorMessage(`Branch Review: ref "${baseRef}" cannot be resolved.`);
     await restoreAutostash(root, autostash);
     return null;
   }
 
-  // sempre il punto di fork, mai la punta: cosi' vedi solo il tuo lavoro e non ci sono conflitti
+  // always the fork point, never the tip: you see only your work and never hit a conflict
   const baseCommit = await G.mergeBase(root, baseTip, 'HEAD');
   if (!baseCommit) {
-    vscode.window.showErrorMessage(`Branch Review: "${baseRef}" non ha storia in comune con "${branch}".`);
+    vscode.window.showErrorMessage(`Branch Review: "${baseRef}" has no common history with "${branch}".`);
     await restoreAutostash(root, autostash);
     return null;
   }
 
   const originalHead = await G.headCommit(root);
   if (baseCommit === originalHead) {
-    vscode.window.showInformationMessage(`Branch Review: "${branch}" non ha nessun commit dopo "${baseRef}".`);
+    vscode.window.showInformationMessage(`Branch Review: "${branch}" has no commits after "${baseRef}".`);
     await restoreAutostash(root, autostash);
     return null;
   }
@@ -267,10 +267,10 @@ export async function startReview(
   try {
     await enterReviewMode(root, tempBranch, baseCommit, originalHead);
   } catch (e: any) {
-    // rollback best-effort per non lasciare il repo a meta'
+    // best-effort rollback so the repo is not left half-done
     await G.tryGitLine(root, 'checkout', '--force', branch);
     await G.tryGitLine(root, 'branch', '-D', tempBranch);
-    vscode.window.showErrorMessage(`Branch Review: avvio fallito. ${e.message}`);
+    vscode.window.showErrorMessage(`Branch Review: could not start. ${e.message}`);
     await restoreAutostash(root, autostash);
     return null;
   }
@@ -290,28 +290,28 @@ export async function startReview(
   await refreshScm();
   await vscode.commands.executeCommand('workbench.view.scm');
 
-  const stashNote = autostash ? ' Le modifiche che avevi in corso tornano a fine review.' : '';
-  const actions = detected ? ['Cambia punto di partenza'] : [];
+  const stashNote = autostash ? ' Your work in progress comes back when the review ends.' : '';
+  const actions = detected ? ['Change starting point'] : [];
   vscode.window
     .showInformationMessage(
-      `Review di "${branch}": ${files} file in ${commits} commit${detected ? ` dal fork con "${baseRef}"` : ` da "${baseRef}"`}.${stashNote}`,
+      `Reviewing "${branch}": ${files} files across ${commits} commits since ${detected ? `the fork with "${baseRef}"` : `"${baseRef}"`}.${stashNote}`,
       ...actions
     )
     .then(async (a) => {
-      if (a === 'Cambia punto di partenza') {
+      if (a === 'Change starting point') {
         await vscode.commands.executeCommand('branchReview.rebase');
       }
     });
   return state;
 }
 
-/** Riparte dallo stesso punto ma lasciandoti scegliere la base a mano. */
+/** Restarts from the same place, but letting you pick the base by hand. */
 export async function restartWithPicker(ctx: vscode.ExtensionContext, state: ReviewState): Promise<void> {
   const patch = await captureFixes(state, 'rebase');
   await restoreOriginal(state);
   await clearState(ctx);
   if (state.autostash) {
-    // lo stash torna in gioco: startReview lo rifara' da capo
+    // the stash goes back in play: startReview will redo it from scratch
     await restoreAutostash(state.root, state.autostash);
   }
   const next = await startReview(ctx, true);
@@ -320,7 +320,7 @@ export async function restartWithPicker(ctx: vscode.ExtensionContext, state: Rev
       await G.git(state.root, 'apply', '--binary', '--whitespace=nowarn', patch);
       await refreshScm();
     } catch {
-      vscode.window.showWarningMessage(`Le correzioni già fatte non si applicano sulla nuova base. Patch: ${patch}`);
+      vscode.window.showWarningMessage(`The fixes you already made do not apply on the new base. Patch: ${patch}`);
     }
   }
 }
@@ -332,8 +332,8 @@ async function patchFilePath(state: ReviewState, tag: string): Promise<string> {
 }
 
 /**
- * Diff verso il commit originale: cattura le correzioni anche se sono finite in stage.
- * `limitTo` serve dopo una fuga, quando il working tree e' contaminato da un altro branch.
+ * Diff against the original commit: catches your fixes even if they were staged.
+ * `limitTo` is for after an escape, when the working tree is polluted by another branch.
  */
 async function captureFixes(
   state: ReviewState,
@@ -352,8 +352,8 @@ async function captureFixes(
 }
 
 /**
- * Dopo una fuga il working tree mescola tre cose: le tue correzioni, il diff trascinato
- * e i file del branch in cui sei finito. Tue sono solo quelle che differiscono da entrambi.
+ * After an escape the working tree mixes three things: your fixes, the carried-over diff
+ * and the files of the branch you landed on. Only what differs from both is yours.
  */
 async function escapedFixPaths(state: ReviewState): Promise<string[]> {
   const vsOriginal = await G.diffNames(state.root, state.originalHead);
@@ -361,7 +361,7 @@ async function escapedFixPaths(state: ReviewState): Promise<string[]> {
   return vsOriginal.filter((p) => vsCurrent.has(p));
 }
 
-/** Quante correzioni hai fatto finora, per mostrarle nel menu della barra di stato. */
+/** How many fixes so far, to show them in the status bar menu. */
 export async function countFixes(state: ReviewState): Promise<number> {
   const out = await G.git(state.root, 'diff', '--name-only', state.originalHead);
   return out.split('\n').filter((l) => l.trim() !== '').length;
@@ -376,12 +376,12 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
   const onTemp = await G.currentBranch(state.root);
   if (onTemp !== state.tempBranch) {
     vscode.window.showErrorMessage(
-      `Branch Review: ti aspettavo su "${state.tempBranch}" ma sei su "${onTemp ?? 'HEAD detached'}". Rimetti a posto il branch e riprova.`
+      `Branch Review: expected you on "${state.tempBranch}" but you are on "${onTemp ?? 'a detached HEAD'}". Get back there and retry.`
     );
     return false;
   }
 
-  // commit penzolante di sicurezza, recuperabile anche se l'apply fallisce
+  // dangling safety commit, recoverable even if the apply fails
   const safety = await G.tryGitLine(state.root, 'stash', 'create', 'branch-review safety');
   const patch = await captureFixes(state, 'fixes');
 
@@ -391,7 +391,7 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
     await clearState(ctx);
     await refreshScm();
     vscode.window.showInformationMessage(
-      `Branch Review chiusa: nessuna correzione da riportare. Sei di nuovo su "${state.originalBranch}".` +
+      `Branch Review closed: no fixes to carry over. You are back on "${state.originalBranch}".` +
         stashNote(state, back)
     );
     return true;
@@ -401,7 +401,7 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
     await restoreOriginal(state);
   } catch (e: any) {
     vscode.window.showErrorMessage(
-      `Branch Review: ripristino del branch fallito. ${e.message} - le correzioni sono salvate in ${patch}`
+      `Branch Review: could not restore the branch. ${e.message} - your fixes are saved in ${patch}`
     );
     return false;
   }
@@ -411,11 +411,11 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
   } catch {
     await clearState(ctx);
     await refreshScm();
-    const hint = safety ? ` Copia di sicurezza: git stash apply ${safety}` : '';
+    const hint = safety ? ` Backup copy: git stash apply ${safety}` : '';
     vscode.window
       .showErrorMessage(
-        `Branch Review: le correzioni non si applicano automaticamente. Patch salvata in ${patch}.${hint}`,
-        'Apri patch'
+        `Branch Review: your fixes do not apply automatically. Patch saved in ${patch}.${hint}`,
+        'Open patch'
       )
       .then((a) => {
         if (a) { vscode.window.showTextDocument(vscode.Uri.file(patch)); }
@@ -430,17 +430,17 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
   if (action === 'ask') {
     const picked = await vscode.window.showQuickPick(
       [
-        { label: '$(edit) Lascia nel working tree', value: 'leave', description: 'Committi tu dal pannello Git' },
-        { label: '$(git-commit) Crea subito il commit', value: 'commit', description: 'Ti chiede il messaggio' }
+        { label: '$(edit) Leave in the working tree', value: 'leave', description: 'You commit from the Git panel' },
+        { label: '$(git-commit) Commit them now', value: 'commit', description: 'Asks you for the message' }
       ],
-      { title: `Correzioni applicate su "${state.originalBranch}" - cosa ne faccio?`, ignoreFocusOut: true }
+      { title: `Fixes applied on "${state.originalBranch}" - what do I do with them?`, ignoreFocusOut: true }
     );
     action = picked?.value ?? 'leave';
   }
 
   if (action === 'commit') {
     const msg = await vscode.window.showInputBox({
-      title: 'Messaggio del commit di review',
+      title: 'Review commit message',
       value: config().get<string>('commitMessage') ?? 'review fixes',
       ignoreFocusOut: true
     });
@@ -451,22 +451,22 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
   }
 
   const fixed = await countFixes(state).catch(() => -1);
-  // dopo le correzioni, cosi' un conflitto con lo stash non le sovrascrive
+  // after the fixes, so a clash with the stash cannot overwrite them
   const back = await restoreAutostash(state.root, state.autostash);
   await refreshScm();
   await vscode.commands.executeCommand('workbench.view.scm');
   vscode.window.showInformationMessage(
     (action === 'commit'
-      ? `Branch Review conclusa: correzioni committate su "${state.originalBranch}".`
-      : `Branch Review conclusa: ${fixed < 0 ? 'le correzioni sono' : `${fixed} file`} pronti per il commit su "${state.originalBranch}".`) +
+      ? `Branch Review done: fixes committed on "${state.originalBranch}".`
+      : `Branch Review done: ${fixed < 0 ? 'your fixes are' : `${fixed} files`} ready to commit on "${state.originalBranch}".`) +
       stashNote(state, back)
   );
   return true;
 }
 
 /**
- * Mette la review in pausa lasciando il repo pulito, cosi' puoi cambiare branch senza
- * trascinarti addosso il diff. Le correzioni restano in una patch, riapplicata al resume.
+ * Pauses the review leaving the repo clean, so you can switch branches without
+ * dragging the diff along. Fixes stay in a patch, reapplied on resume.
  */
 export async function pauseReview(ctx: vscode.ExtensionContext, state: ReviewState): Promise<boolean> {
   const fixes = await countFixes(state).catch(() => 0);
@@ -474,15 +474,15 @@ export async function pauseReview(ctx: vscode.ExtensionContext, state: ReviewSta
   try {
     await restoreOriginal(state);
   } catch (e: any) {
-    vscode.window.showErrorMessage(`Branch Review: impossibile mettere in pausa. ${e.message}`);
+    vscode.window.showErrorMessage(`Branch Review: could not pause. ${e.message}`);
     return false;
   }
   await saveState(ctx, { ...state, suspended: { patch, fixes, at: Date.now() } });
   await refreshScm();
   vscode.window.showInformationMessage(
     fixes > 0
-      ? `Review in pausa: ${fixes} correzioni messe da parte. Sei su "${state.originalBranch}" con il repo pulito.`
-      : `Review in pausa. Sei su "${state.originalBranch}" con il repo pulito.`
+      ? `Review paused: ${fixes} fixes set aside. You are on "${state.originalBranch}" with a clean repo.`
+      : `Review paused. You are on "${state.originalBranch}" with a clean repo.`
   );
   return true;
 }
@@ -493,12 +493,12 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
   const wt = await G.workingTreeState(root);
   if (wt.tracked.length > 0) {
     vscode.window.showErrorMessage(
-      `Branch Review: ci sono ${wt.tracked.length} file modificati. Committa o stasha prima di riprendere la review.`
+      `Branch Review: ${wt.tracked.length} files are modified. Commit or stash them before resuming.`
     );
     return false;
   }
   if (!(await G.branchExists(root, state.originalBranch))) {
-    vscode.window.showErrorMessage(`Branch Review: il branch "${state.originalBranch}" non esiste piu'.`);
+    vscode.window.showErrorMessage(`Branch Review: branch "${state.originalBranch}" no longer exists.`);
     return false;
   }
 
@@ -508,14 +508,14 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
 
   if (tip && tip !== state.originalHead) {
     const go = await vscode.window.showWarningMessage(
-      `"${state.originalBranch}" ha nuovi commit da quando hai messo in pausa.`,
+      `"${state.originalBranch}" has new commits since you paused.`,
       {
         modal: true,
-        detail: 'Riprendo la review sullo stato aggiornato. Le correzioni messe da parte potrebbero non applicarsi tutte.'
+        detail: 'I will resume on the updated state. The fixes set aside may not all apply.'
       },
-      'Riprendi'
+      'Resume'
     );
-    if (go !== 'Riprendi') { return false; }
+    if (go !== 'Resume') { return false; }
     head = tip;
     const mb = await G.mergeBase(root, state.baseRef, tip);
     if (mb) { baseCommit = mb; }
@@ -528,7 +528,7 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
   } catch (e: any) {
     await G.tryGitLine(root, 'checkout', '--force', state.originalBranch);
     await G.tryGitLine(root, 'branch', '-D', tempBranch);
-    vscode.window.showErrorMessage(`Branch Review: ripresa fallita. ${e.message}`);
+    vscode.window.showErrorMessage(`Branch Review: could not resume. ${e.message}`);
     return false;
   }
 
@@ -555,8 +555,8 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
   if (!applied) {
     vscode.window
       .showErrorMessage(
-        `Review ripresa, ma le correzioni messe da parte non si applicano sullo stato aggiornato. Patch: ${patch}`,
-        'Apri patch'
+        `Review resumed, but the fixes set aside do not apply on the updated state. Patch: ${patch}`,
+        'Open patch'
       )
       .then((a) => {
         if (a && patch) { vscode.window.showTextDocument(vscode.Uri.file(patch)); }
@@ -564,15 +564,15 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
   } else {
     const n = state.suspended?.fixes ?? 0;
     vscode.window.showInformationMessage(
-      n > 0 ? `Review ripresa con le tue ${n} correzioni.` : 'Review ripresa.'
+      n > 0 ? `Review resumed with your ${n} fixes.` : 'Review resumed.'
     );
   }
   return true;
 }
 
 /**
- * Sei uscito dal branch volatile senza passare da Pause: git si porta dietro il diff del
- * branch in review. Salva le correzioni e ripulisce il working tree del branch in cui sei finito.
+ * You left the scratch branch without pausing: git carries the review diff along.
+ * Saves your fixes and cleans the working tree of the branch you landed on.
  */
 export async function recoverFromEscape(ctx: vscode.ExtensionContext, state: ReviewState): Promise<void> {
   const where = (await G.currentBranch(state.root)) ?? 'HEAD detached';
@@ -583,18 +583,18 @@ export async function recoverFromEscape(ctx: vscode.ExtensionContext, state: Rev
   let detail: string;
 
   if (stash) {
-    // VS Code ha stashato l'intera review: le correzioni stanno nello stash, non nel working tree
+    // VS Code stashed the whole review: the fixes are in the stash, not in the working tree
     fixes = (await G.diffNamesRange(state.root, state.originalHead, stash).catch(() => [])).length;
     patch = await captureFixes(state, 'suspended', undefined, stash);
     const idx = await G.stashIndexOf(state.root, stash);
     if (idx !== null) { await G.tryGitLine(state.root, 'stash', 'drop', `stash@{${idx}}`); }
-    detail = `Le avevo trovate nello stash creato da VS Code (recuperabile comunque con: git stash apply ${stash}).`;
+    detail = `They were in the stash VS Code created (still recoverable with: git stash apply ${stash}).`;
   } else {
     const mine = await escapedFixPaths(state).catch(() => []);
     fixes = mine.length;
     patch = await captureFixes(state, 'suspended', mine);
 
-    // il force checkout cancella le modifiche: passa liscio solo se sono tutte trascinamento
+    // the force checkout wipes changes: only safe when they are all carried-over diff
     const fromReview = new Set(
       await G.diffNamesRange(state.root, state.baseCommit, state.originalHead).catch(() => [])
     );
@@ -603,30 +603,30 @@ export async function recoverFromEscape(ctx: vscode.ExtensionContext, state: Rev
     );
     if (foreign.length > 0) {
       const go = await vscode.window.showWarningMessage(
-        `Su "${where}" ci sono ${foreign.length} file modificati che non vengono dalla review.`,
+        `"${where}" has ${foreign.length} modified files that do not come from the review.`,
         {
           modal: true,
-          detail: `Per ripulire il branch dovrei scartarli:\n${foreign.slice(0, 10).join('\n')}${foreign.length > 10 ? '\n…' : ''}`
+          detail: `Cleaning the branch means discarding them:\n${foreign.slice(0, 10).join('\n')}${foreign.length > 10 ? '\n…' : ''}`
         },
-        'Scarta e recupera la review'
+        'Discard and recover the review'
       );
-      if (go !== 'Scarta e recupera la review') { return; }
+      if (go !== 'Discard and recover the review') { return; }
     }
 
     const strays = await G.addedFiles(state.root, state.baseCommit, state.originalHead).catch(() => []);
     await G.tryGitLine(state.root, 'checkout', '--force', where);
-    // i file che esistono solo nel branch in review restano untracked: sono salvi nei suoi commit
+    // files that exist only on the branch under review stay untracked: they are safe in its commits
     const untracked = new Set((await G.workingTreeState(state.root).catch(() => ({ untracked: [] as string[] }))).untracked);
     for (const f of strays) {
       if (untracked.has(f)) {
         try {
           fs.rmSync(path.join(state.root, f), { force: true });
         } catch {
-          // un file di troppo rimasto sul disco non e' una perdita di dati
+          // one leftover file on disk is not data loss
         }
       }
     }
-    detail = `"${where}" e' stato ripulito dal diff che si era portato dietro.`;
+    detail = `"${where}" has been cleaned of the diff it carried along.`;
   }
 
   await G.tryGitLine(state.root, 'branch', '-D', state.tempBranch);
@@ -634,18 +634,18 @@ export async function recoverFromEscape(ctx: vscode.ExtensionContext, state: Rev
   await refreshScm();
 
   vscode.window.showInformationMessage(
-    `Review di "${state.originalBranch}" messa in pausa: ${fixes === 0 ? 'nessuna correzione' : `${fixes} ${fixes === 1 ? 'correzione salvata' : 'correzioni salvate'}`}. ` +
-      `${detail} Riprendila dalla barra di stato.`
+    `Review of "${state.originalBranch}" paused: ${fixes === 0 ? 'no fixes' : `${fixes} ${fixes === 1 ? 'fix' : 'fixes'} saved`}. ` +
+      `${detail} Resume it from the status bar.`
   );
 }
 
 export async function abortReview(ctx: vscode.ExtensionContext, state: ReviewState): Promise<boolean> {
   const confirm = await vscode.window.showWarningMessage(
-    `Annullare la review e scartare le correzioni fatte su "${state.originalBranch}"?`,
-    { modal: true, detail: 'Una copia delle modifiche viene comunque salvata come patch.' },
-    'Annulla review'
+    `Abort the review and discard the fixes made on "${state.originalBranch}"?`,
+    { modal: true, detail: 'A copy of the changes is saved as a patch anyway.' },
+    'Abort review'
   );
-  if (confirm !== 'Annulla review') { return false; }
+  if (confirm !== 'Abort review') { return false; }
 
   let patch: string | null = null;
   const onTemp = await G.currentBranch(state.root);
@@ -657,7 +657,7 @@ export async function abortReview(ctx: vscode.ExtensionContext, state: ReviewSta
   await clearState(ctx);
   await refreshScm();
   vscode.window.showInformationMessage(
-    (patch ? `Review annullata. Correzioni scartate ma salvate in ${patch}.` : 'Review annullata.') +
+    (patch ? `Review aborted. Fixes discarded but saved in ${patch}.` : 'Review aborted.') +
       stashNote(state, back)
   );
   return true;

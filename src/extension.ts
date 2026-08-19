@@ -18,10 +18,10 @@ type Mode = 'none' | 'active' | 'suspended' | 'escaped';
 let statusItem: vscode.StatusBarItem;
 let headWatcher: vscode.FileSystemWatcher | undefined;
 let watchedRoot: string | undefined;
-/** Alza il flag durante i nostri checkout, altrimenti il watcher li scambia per una fuga. */
+/** Raised during our own checkouts, or the watcher would read them as an escape. */
 let busy = false;
 
-/** Lo stato salvato vale solo se il repo lo conferma: qui si decide in che modo. */
+/** Saved state only counts if the repo backs it up: this decides how. */
 async function inspect(ctx: vscode.ExtensionContext): Promise<{ state?: ReviewState; mode: Mode }> {
   const state = loadState(ctx);
   if (!state) { return { mode: 'none' }; }
@@ -45,36 +45,36 @@ function updateUi(mode: Mode, state?: ReviewState): void {
       : new vscode.ThemeColor('statusBarItem.warningBackground');
     statusItem.tooltip = new vscode.MarkdownString(
       [
-        '**Review in corso**',
+        '**Review in progress**',
         '',
-        `- branch in review: \`${state.originalBranch}\``,
-        `- base del diff: \`${state.baseRef}\``,
-        `- branch volatile: \`${state.tempBranch}\``,
+        `- branch under review: \`${state.originalBranch}\``,
+        `- diff base: \`${state.baseRef}\``,
+        `- scratch branch: \`${state.tempBranch}\``,
         '',
-        'Clic per concludere, mettere in pausa o annullare.'
+        'Click to finish, pause or abort.'
       ].join('\n')
     );
   } else if (mode === 'suspended') {
     const n = state.suspended?.fixes ?? 0;
-    statusItem.text = `$(debug-pause) Review in pausa: ${state.originalBranch}${n > 0 ? ` (${n})` : ''}`;
+    statusItem.text = `$(debug-pause) Review paused: ${state.originalBranch}${n > 0 ? ` (${n})` : ''}`;
     statusItem.backgroundColor = undefined;
     statusItem.tooltip = new vscode.MarkdownString(
       [
-        '**Review in pausa**',
+        '**Review paused**',
         '',
-        `- branch in review: \`${state.originalBranch}\``,
-        `- correzioni messe da parte: **${n}**`,
+        `- branch under review: \`${state.originalBranch}\``,
+        `- fixes set aside: **${n}**`,
         '',
-        'Sei libero di cambiare branch. Clic per riprendere.'
+        'You are free to switch branches. Click to resume.'
       ].join('\n')
     );
   } else {
-    statusItem.text = `$(warning) Review fuori posto: ${state.originalBranch}`;
+    statusItem.text = `$(warning) Review adrift: ${state.originalBranch}`;
     statusItem.backgroundColor = tintFor('escaped')
       ? undefined
       : new vscode.ThemeColor('statusBarItem.errorBackground');
     statusItem.tooltip = new vscode.MarkdownString(
-      'Non sei piu\' sul branch volatile della review. Clic per recuperare le correzioni.'
+      'You are no longer on the review scratch branch. Click to recover your fixes.'
     );
   }
   statusItem.command = 'branchReview.actions';
@@ -89,7 +89,7 @@ async function sync(ctx: vscode.ExtensionContext): Promise<{ state?: ReviewState
   return r;
 }
 
-/** Solo la review attiva altera davvero il repo: in pausa il workbench torna normale. */
+/** Only an active review actually alters the repo: paused, the workbench looks normal. */
 function tintFor(mode: Mode): string | null {
   const cfg = vscode.workspace.getConfiguration('branchReview');
   if (!cfg.get<boolean>('tintWorkbench')) { return null; }
@@ -98,7 +98,7 @@ function tintFor(mode: Mode): string | null {
   return null;
 }
 
-/** Sorveglia .git/HEAD per accorgersi subito di un cambio branch fatto da fuori. */
+/** Watches .git/HEAD to catch a branch switch made outside the extension. */
 function ensureWatcher(ctx: vscode.ExtensionContext, root: string): void {
   if (headWatcher && watchedRoot === root) { return; }
   headWatcher?.dispose();
@@ -150,15 +150,15 @@ export function activate(ctx: vscode.ExtensionContext): void {
       const { mode, state } = await sync(ctx);
       if (mode === 'suspended') {
         const go = await vscode.window.showWarningMessage(
-          `C'e' una review in pausa su "${state?.originalBranch}".`,
-          { modal: true, detail: 'Riprendila o annullala prima di iniziarne una nuova.' },
-          'Riprendi'
+          `There is a paused review on "${state?.originalBranch}".`,
+          { modal: true, detail: 'Resume or abort it before starting a new one.' },
+          'Resume'
         );
-        if (go === 'Riprendi' && state) { await run(ctx, () => resumeReview(ctx, state)); }
+        if (go === 'Resume' && state) { await run(ctx, () => resumeReview(ctx, state)); }
         return;
       }
       if (mode !== 'none') {
-        vscode.window.showWarningMessage('Branch Review: c\'e\' gia\' una review in corso.');
+        vscode.window.showWarningMessage('Branch Review: a review is already in progress.');
         return;
       }
       await run(ctx, () => startReview(ctx));
@@ -167,7 +167,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.actions', async () => {
       const { state, mode } = await sync(ctx);
       if (!state || mode === 'none') {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
+        vscode.window.showInformationMessage('Branch Review: no active review.');
         return;
       }
 
@@ -181,13 +181,13 @@ export function activate(ctx: vscode.ExtensionContext): void {
         const picked = await vscode.window.showQuickPick(
           [
             {
-              label: '$(debug-continue) Riprendi la review',
-              detail: n > 0 ? `rimette al loro posto le ${n} correzioni messe da parte` : 'torna al diff del branch',
+              label: '$(debug-continue) Resume review',
+              detail: n > 0 ? `puts your ${n} saved ${n === 1 ? 'fix' : 'fixes'} back in place` : 'back to the branch diff',
               value: 'resume'
             },
-            { label: '$(discard) Annulla la review', detail: 'scarta le correzioni messe da parte', value: 'abort' }
+            { label: '$(discard) Abort review', detail: 'discards the fixes set aside', value: 'abort' }
           ],
-          { title: `Review in pausa: ${state.originalBranch} vs ${state.baseRef}`, placeHolder: 'Cosa vuoi fare?' }
+          { title: `Paused review: ${state.originalBranch} vs ${state.baseRef}`, placeHolder: 'What do you want to do?' }
         );
         if (picked?.value === 'resume') { await run(ctx, () => resumeReview(ctx, state)); }
         else if (picked?.value === 'abort') { await run(ctx, () => abortReview(ctx, state)); }
@@ -198,30 +198,30 @@ export function activate(ctx: vscode.ExtensionContext): void {
       try {
         fixes = await countFixes(state);
       } catch {
-        // il conteggio e' solo informativo
+        // the count is informational only
       }
       const summary =
         fixes < 0
-          ? 'applica le correzioni sul branch originale'
+          ? 'applies your fixes onto the original branch'
           : fixes === 0
-            ? 'nessuna correzione: torni al branch senza modifiche'
-            : `${fixes} file corretti finora, tornano sul branch originale`;
+            ? 'no fixes yet: you go back to the branch unchanged'
+            : `${fixes} ${fixes === 1 ? 'file' : 'files'} fixed so far, moved onto the original branch`;
 
       const picked = await vscode.window.showQuickPick(
         [
           { label: '$(check-all) Finish Review & Apply Fixes', detail: summary, value: 'finish' },
           {
-            label: '$(debug-pause) Metti in pausa',
-            detail: 'salva le correzioni e ripulisce il repo, per cambiare branch in sicurezza',
+            label: '$(debug-pause) Pause review',
+            detail: 'saves your fixes and cleans the repo, so you can switch branches safely',
             value: 'pause'
           },
           {
             label: '$(discard) Abort Review',
-            detail: 'scarta le correzioni (una patch di backup resta salvata)',
+            detail: 'discards your fixes (a backup patch is kept anyway)',
             value: 'abort'
           }
         ],
-        { title: `Review: ${state.originalBranch} vs ${state.baseRef}`, placeHolder: 'Cosa vuoi fare?' }
+        { title: `Review: ${state.originalBranch} vs ${state.baseRef}`, placeHolder: 'What do you want to do?' }
       );
       if (picked?.value === 'finish') { await run(ctx, () => finishReview(ctx, state)); }
       else if (picked?.value === 'pause') { await run(ctx, () => pauseReview(ctx, state)); }
@@ -231,7 +231,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.rebase', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
+        vscode.window.showInformationMessage('Branch Review: no active review.');
         return;
       }
       await run(ctx, () => restartWithPicker(ctx, state));
@@ -240,7 +240,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.finish', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
+        vscode.window.showInformationMessage('Branch Review: no active review.');
         return;
       }
       await run(ctx, () => finishReview(ctx, state));
@@ -249,7 +249,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.pause', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva da mettere in pausa.');
+        vscode.window.showInformationMessage('Branch Review: no active review to pause.');
         return;
       }
       await run(ctx, () => pauseReview(ctx, state));
@@ -258,7 +258,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.resume', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'suspended' || !state) {
-        vscode.window.showInformationMessage('Branch Review: nessuna review in pausa.');
+        vscode.window.showInformationMessage('Branch Review: no paused review.');
         return;
       }
       await run(ctx, () => resumeReview(ctx, state));
@@ -267,7 +267,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.abort', async () => {
       const { state, mode } = await sync(ctx);
       if (mode === 'none' || !state) {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
+        vscode.window.showInformationMessage('Branch Review: no active review.');
         return;
       }
       await run(ctx, () => abortReview(ctx, state));
@@ -276,18 +276,18 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('branchReview.status', async () => {
       const { state, mode } = await sync(ctx);
       if (!state || mode === 'none') {
-        vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
+        vscode.window.showInformationMessage('Branch Review: no active review.');
         return;
       }
       const started = new Date(state.startedAt).toLocaleString();
       const where =
         mode === 'suspended'
-          ? `in pausa dal ${new Date(state.suspended!.at).toLocaleString()}, ${state.suspended!.fixes} correzioni da parte`
+          ? `paused since ${new Date(state.suspended!.at).toLocaleString()}, ${state.suspended!.fixes} fixes set aside`
           : mode === 'escaped'
-            ? 'fuori posto: non sei sul branch volatile'
-            : 'in corso';
+            ? 'adrift: you are not on the scratch branch'
+            : 'in progress';
       vscode.window.showInformationMessage(
-        `Review di "${state.originalBranch}" vs "${state.baseRef}" (base ${state.baseCommit.slice(0, 8)}), iniziata il ${started} — ${where}.`
+        `Review of "${state.originalBranch}" vs "${state.baseRef}" (base ${state.baseCommit.slice(0, 8)}), started ${started} — ${where}.`
       );
     })
   );

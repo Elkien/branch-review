@@ -22,7 +22,7 @@ jobs:
         with:
           files: '*.vsix'
           body: |
-            Scarica il `.vsix` e installalo con:
+            Download the `.vsix` and install it with:
 
             ```
             code --install-extension branch-review-0.1.0.vsix

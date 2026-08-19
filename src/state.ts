@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 const KEY = 'branchReview.state.v1';
 
 export interface SuspendedInfo {
-  /** Patch con le sole correzioni fatte finora; null se non ne avevi ancora fatte. */
+  /** Patch holding only the fixes made so far; null if there were none yet. */
   patch: string | null;
   fixes: number;
   at: number;
@@ -17,9 +17,9 @@ export interface ReviewState {
   baseRef: string;
   baseCommit: string;
   startedAt: number;
-  /** Stash delle modifiche che avevi in corso all'avvio; restituite a fine review. */
+  /** Stash of the work in progress at start time; handed back when the review ends. */
   autostash?: string;
-  /** Presente = review in pausa: il repo e' pulito e tu sei libero di cambiare branch. */
+  /** Set = review paused: the repo is clean and you are free to switch branches. */
   suspended?: SuspendedInfo;
 }
 

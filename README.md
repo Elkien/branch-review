@@ -1,35 +1,35 @@
 # Branch Review
 
-Vedi in un colpo solo **tutti i file che hai toccato in un branch**, editabili direttamente nel diff del pannello Source Control, e riporta le correzioni sul branch pronte da committare.
+See **every file you touched on a branch** in one go, editable straight from the diff in the Source Control panel, then carry your fixes back onto the branch ready to commit.
 
-Non è una pull request e non tocca il remoto: guarda solo il tuo lavoro locale.
+This is not a pull request and it never touches the remote: it only looks at your local work.
 
-## Flussi
+## Flows
 
 | | |
 |---|---|
-| **Start** | Capisce da dove è partito il branch, crea un branch volatile `_review/<branch>` e ci mostra sotto *Changes* tutto il diff del tuo lavoro. Edita e salva. |
-| **Finish** | Riporta le correzioni sul tuo branch come modifiche non committate e apre il pannello Git: il messaggio lo scrivi tu. I commit di sviluppo restano intatti. |
-| **Pause / Resume** | Sospende lasciando il repo pulito per cambiare branch, e riprende con le correzioni al loro posto. Sopravvive al riavvio di VS Code. |
-| **Abort** | Torna al branch e scarta le correzioni (una patch di backup resta comunque salvata). |
+| **Start** | Works out where the branch started from, creates a scratch branch `_review/<branch>` and shows your whole diff under *Changes*. Edit and save. |
+| **Finish** | Carries the fixes back onto your branch as uncommitted changes and opens the Git panel: the message is yours to write. Your development commits stay untouched. |
+| **Pause / Resume** | Suspends the review leaving the repo clean so you can switch branches, then resumes with your fixes back in place. Survives a VS Code restart. |
+| **Abort** | Returns to the branch and discards the fixes (a backup patch is kept anyway). |
 
-Durante la review barra di stato e barra del titolo diventano **gialle**; il clic sulla barra apre l'unico menu con Finish, Pause e Abort.
+While a review is active the status bar and title bar turn **yellow**; clicking the status bar opens the one menu holding Finish, Pause and Abort.
 
-Se esci dal branch volatile senza mettere in pausa, l'estensione se ne accorge e recupera da sola: salva le correzioni, ripulisce il branch in cui sei finito, mette la review in pausa. Chiede solo se su quel branch c'è lavoro che non viene dalla review.
+If you leave the scratch branch without pausing, the extension notices and recovers on its own: it saves your fixes, cleans the branch you landed on and pauses the review. It only asks when that branch holds work that did not come from the review.
 
-## Come funziona, e perché
+## How it works, and why
 
-- **`merge-base` col branch di partenza, non la sua punta.** Vedi solo i tuoi commit, e non c'è mai un conflitto da risolvere.
-- **Branch di partenza dal reflog di HEAD** (`checkout: moving from X to Y`): git non lo registra altrove. È informazione locale ed effimera, quindi viene validata e, se non regge, te lo chiede.
-- **`reset --mixed`, non `--soft`.** Con i file in stage VS Code apre il lato destro del diff in sola lettura: non potresti editare.
-- **`git add -N` sui file creati dal branch**, altrimenti tornerebbero untracked e la patch finale li cancellerebbe.
-- **Correzioni calcolate verso il commit originale**, non con `git diff`: così non si perdono se le metti in stage durante la review.
-- **Auto-stash** del lavoro in corso all'avvio, restituito a fine review: altrimenti si mescolerebbe al diff e un Abort lo cancellerebbe.
-- **Colori nelle impostazioni utente**, mai in quelle del workspace: `.vscode/settings.json` finirebbe nel diff che stai rivedendo.
+- **`merge-base` with the starting branch, not its tip.** You see only your own commits, and there is never a conflict to resolve.
+- **Starting branch from HEAD's reflog** (`checkout: moving from X to Y`): git records it nowhere else. That info is local and short-lived, so it is validated and, if it does not hold up, you are asked.
+- **`reset --mixed`, not `--soft`.** With files staged, VS Code opens the right-hand side of the diff read-only, so you could not edit.
+- **`git add -N` on files the branch created**, otherwise they would go untracked and the final patch would delete them.
+- **Fixes computed against the original commit**, not with plain `git diff`: that way they survive being staged mid-review.
+- **Auto-stash** of work in progress at start, handed back when the review ends: otherwise it would blend into the diff and an Abort would wipe it.
+- **Colours written to user settings**, never workspace ones: `.vscode/settings.json` would show up in the diff you are reviewing.
 
-Rete di sicurezza: il ref del tuo branch non viene mai toccato, ogni ripristino è preceduto da una patch in `.git/branch-review/` e da un `git stash create`, e allo startup lo stato salvato viene riconciliato col repo reale invece di essere creduto sulla fiducia.
+Safety net: your branch ref is never touched, every restore is preceded by a patch in `.git/branch-review/` and a `git stash create`, and on startup the saved state is reconciled against the real repo instead of being taken on trust.
 
-## Installazione
+## Install
 
 ```bash
 npm install
@@ -37,37 +37,37 @@ npm run package
 code --install-extension branch-review-0.1.0.vsix --force
 ```
 
-Poi ricarica la finestra. In alternativa: pannello Extensions → `...` → *Install from VSIX...*.
+Then reload the window. Alternatively: Extensions panel → `...` → *Install from VSIX...*.
 
-Le estensioni stanno tutte in `~/.vscode/extensions`, ma **l'abilitazione è per profilo**: `--install-extension` la registra solo nel profilo corrente. Per gli altri:
+Extensions all live in `~/.vscode/extensions`, but **enablement is per profile**: `--install-extension` registers it only in the current profile. For the others:
 
 ```bash
-code --profile "Nome Profilo" --install-extension branch-review-0.1.0.vsix --force
+code --profile "Profile Name" --install-extension branch-review-0.1.0.vsix --force
 ```
 
-Per svilupparci sopra: apri la cartella e premi `F5` (`npm run watch` per ricompilare a ogni salvataggio).
+To hack on it: open the folder and hit `F5` (`npm run watch` to rebuild on save).
 
-## Impostazioni
+## Settings
 
-| Chiave | Default | |
+| Key | Default | |
 |---|---|---|
-| `branchReview.baseBranch` | `""` | Forza il branch di partenza, saltando il rilevamento |
-| `branchReview.alwaysAskBase` | `false` | Chiedi sempre invece di rilevare dal reflog |
-| `branchReview.tintWorkbench` | `true` | Colora barra di stato e titolo durante la review |
-| `branchReview.tintColor` | `#e2b203` | Colore della modalità review |
-| `branchReview.tintColorEscaped` | `#c9372c` | Colore quando la review è fuori posto |
-| `branchReview.tempBranchPrefix` | `_review/` | Prefisso del branch volatile |
+| `branchReview.baseBranch` | `""` | Force the starting branch, skipping detection |
+| `branchReview.alwaysAskBase` | `false` | Always ask instead of detecting from the reflog |
+| `branchReview.tintWorkbench` | `true` | Tint status bar and title bar during a review |
+| `branchReview.tintColor` | `#e2b203` | Colour of review mode |
+| `branchReview.tintColorEscaped` | `#c9372c` | Colour when the review is adrift |
+| `branchReview.tempBranchPrefix` | `_review/` | Prefix of the scratch branch |
 | `branchReview.finishAction` | `leave` | `leave` / `commit` / `ask` |
-| `branchReview.commitMessage` | `review fixes` | Messaggio proposto se `finishAction` è `commit` |
+| `branchReview.commitMessage` | `review fixes` | Message proposed when `finishAction` is `commit` |
 
-## Limiti
+## Limitations
 
-- Una review per volta, per workspace.
-- I file non tracciati creati durante la review restano sul disco ma non entrano nella patch.
-- Se il branch ha creato file nuovi, lo *Stash & Checkout* proposto da VS Code fallisce (`Entry '...' not uptodate`): è un limite di `git stash` con i file intent-to-add. Non è un danno, ma il messaggio non spiega la causa — usa Pause.
-- Nel recupero dopo una fuga, una correzione che rendesse un file identico alla versione del branch di arrivo non verrebbe riconosciuta come tua.
-- Il menu dei branch elenca i 40 più recenti. Niente submodule ricorsivi né worktree multipli.
+- One review at a time, per workspace.
+- Untracked files created during a review stay on disk but do not enter the patch.
+- If the branch created new files, the *Stash & Checkout* VS Code offers fails (`Entry '...' not uptodate`): a limitation of `git stash` with intent-to-add files. Harmless, but the message does not explain the cause — use Pause.
+- When recovering from an escape, a fix that made a file identical to the version on the branch you landed on would not be recognised as yours.
+- The branch menu lists the 40 most recent. No recursive submodules, no multiple worktrees.
 
-## Licenza
+## Licence
 
 MIT

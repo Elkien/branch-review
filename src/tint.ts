@@ -17,7 +17,7 @@ const KEYS = [
 
 type Customizations = Record<string, unknown>;
 
-/** Testo nero o bianco a seconda di quanto è chiaro lo sfondo. */
+/** Black or white text depending on how light the background is. */
 function readableOn(hex: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) { return '#000000'; }
@@ -42,9 +42,9 @@ function shade(hex: string, factor: number): string {
 }
 
 /**
- * Tinge barra di stato e barra del titolo per rendere ovvio che sei in modalità review.
- * Scrive nelle impostazioni utente, mai in quelle del workspace: `.vscode/settings.json`
- * finirebbe nel diff che stai rivedendo.
+ * Tints status bar and title bar so review mode is impossible to miss.
+ * Writes to user settings, never workspace ones: `.vscode/settings.json`
+ * would show up in the very diff you are reviewing.
  */
 export async function applyTint(ctx: vscode.ExtensionContext, color: string | null): Promise<void> {
   const already = ctx.workspaceState.get<string | null>(APPLIED_KEY) ?? null;
@@ -66,7 +66,7 @@ export async function applyTint(ctx: vscode.ExtensionContext, color: string | nu
     return;
   }
 
-  // il backup si prende una volta sola: al secondo tint i valori sono già i nostri
+  // back up only once: on a second tint the values would already be ours
   if (!ctx.workspaceState.get<Customizations>(BACKUP_KEY)) {
     const backup: Customizations = {};
     for (const k of KEYS) {
