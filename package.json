@@ -1,5 +1,5 @@
 {
-  "name": "pr-review-mode",
+  "name": "branch-review",
   "displayName": "Branch Review",
   "description": "Vedi ed edita tutti i file che hai toccato in questo branch, in un colpo solo, poi riporta le correzioni sul branch e committale.",
   "version": "0.1.0",
@@ -16,102 +16,102 @@
   "contributes": {
     "commands": [
       {
-        "command": "prReview.start",
+        "command": "branchReview.start",
         "title": "Start Interactive Review",
         "category": "Branch Review",
         "icon": "$(git-pull-request)"
       },
       {
-        "command": "prReview.finish",
+        "command": "branchReview.finish",
         "title": "Finish Review & Apply Fixes",
         "category": "Branch Review",
         "icon": "$(check-all)"
       },
       {
-        "command": "prReview.abort",
+        "command": "branchReview.abort",
         "title": "Abort Review (scarta le correzioni)",
         "category": "Branch Review",
         "icon": "$(discard)"
       },
       {
-        "command": "prReview.pause",
+        "command": "branchReview.pause",
         "title": "Pause Review (per cambiare branch)",
         "category": "Branch Review",
         "icon": "$(debug-pause)"
       },
       {
-        "command": "prReview.resume",
+        "command": "branchReview.resume",
         "title": "Resume Review",
         "category": "Branch Review",
         "icon": "$(debug-continue)"
       },
       {
-        "command": "prReview.rebase",
+        "command": "branchReview.rebase",
         "title": "Cambia punto di partenza",
         "category": "Branch Review",
         "icon": "$(git-branch)"
       },
       {
-        "command": "prReview.actions",
+        "command": "branchReview.actions",
         "title": "Review Actions...",
         "category": "Branch Review",
         "icon": "$(git-pull-request)"
       },
       {
-        "command": "prReview.status",
+        "command": "branchReview.status",
         "title": "Show Review Status",
         "category": "Branch Review"
       }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "prReview.start", "when": "!prReview.active" },
-        { "command": "prReview.actions", "when": "prReview.active" },
-        { "command": "prReview.finish", "when": "prReview.active" },
-        { "command": "prReview.pause", "when": "prReview.active" },
-        { "command": "prReview.resume", "when": "prReview.active" },
-        { "command": "prReview.rebase", "when": "prReview.active" },
-        { "command": "prReview.abort", "when": "prReview.active" },
-        { "command": "prReview.status", "when": "prReview.active" }
+        { "command": "branchReview.start", "when": "!branchReview.active" },
+        { "command": "branchReview.actions", "when": "branchReview.active" },
+        { "command": "branchReview.finish", "when": "branchReview.active" },
+        { "command": "branchReview.pause", "when": "branchReview.active" },
+        { "command": "branchReview.resume", "when": "branchReview.active" },
+        { "command": "branchReview.rebase", "when": "branchReview.active" },
+        { "command": "branchReview.abort", "when": "branchReview.active" },
+        { "command": "branchReview.status", "when": "branchReview.active" }
       ],
       "scm/title": [
-        { "command": "prReview.start", "when": "scmProvider == git && !prReview.active", "group": "navigation@99" }
+        { "command": "branchReview.start", "when": "scmProvider == git && !branchReview.active", "group": "navigation@99" }
       ]
     },
     "configuration": {
       "title": "Branch Review",
       "properties": {
-        "prReview.baseBranch": {
+        "branchReview.baseBranch": {
           "type": "string",
           "default": "",
           "description": "Branch di partenza preselezionato nel menu. Vuoto = propone quello da cui ti sei staccato piu' di recente."
         },
-        "prReview.alwaysAskBase": {
+        "branchReview.alwaysAskBase": {
           "type": "boolean",
           "default": false,
           "description": "Chiedi sempre il branch di partenza invece di rilevarlo dal reflog."
         },
-        "prReview.tintWorkbench": {
+        "branchReview.tintWorkbench": {
           "type": "boolean",
           "default": true,
           "description": "Colora barra di stato e barra del titolo mentre la review e' attiva."
         },
-        "prReview.tintColor": {
+        "branchReview.tintColor": {
           "type": "string",
           "default": "#e2b203",
           "description": "Colore della modalita' review."
         },
-        "prReview.tintColorEscaped": {
+        "branchReview.tintColorEscaped": {
           "type": "string",
           "default": "#c9372c",
           "description": "Colore quando hai lasciato il branch volatile e la review e' fuori posto."
         },
-        "prReview.tempBranchPrefix": {
+        "branchReview.tempBranchPrefix": {
           "type": "string",
           "default": "_review/",
           "description": "Prefisso del branch volatile creato durante la review."
         },
-        "prReview.finishAction": {
+        "branchReview.finishAction": {
           "type": "string",
           "enum": ["leave", "commit", "ask"],
           "enumDescriptions": [
@@ -122,7 +122,7 @@
           "default": "leave",
           "description": "Cosa fare con le correzioni al termine della review."
         },
-        "prReview.commitMessage": {
+        "branchReview.commitMessage": {
           "type": "string",
           "default": "review fixes",
           "description": "Messaggio proposto per il commit di rifinitura."

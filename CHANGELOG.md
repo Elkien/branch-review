@@ -23,4 +23,4 @@ Prima versione.
   via watcher su `.git/HEAD`.
 - **Auto-stash** delle modifiche in corso all'avvio, restituite a fine review.
 - **Colorazione del workbench** durante la review (gialla) e quando è fuori posto (rossa).
-- Patch di backup in `.git/pr-review/` e commit di stash penzolante prima di ogni ripristino.
+- Patch di backup in `.git/branch-review/` e commit di stash penzolante prima di ogni ripristino.

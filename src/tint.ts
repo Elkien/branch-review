@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 
 const SECTION = 'workbench.colorCustomizations';
-const BACKUP_KEY = 'prReview.tintBackup';
-const APPLIED_KEY = 'prReview.tintApplied';
+const BACKUP_KEY = 'branchReview.tintBackup';
+const APPLIED_KEY = 'branchReview.tintApplied';
 
 const KEYS = [
   'statusBar.background',

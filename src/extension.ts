@@ -31,7 +31,7 @@ async function inspect(ctx: vscode.ExtensionContext): Promise<{ state?: ReviewSt
 }
 
 function updateUi(mode: Mode, state?: ReviewState): void {
-  void vscode.commands.executeCommand('setContext', 'prReview.active', mode !== 'none');
+  void vscode.commands.executeCommand('setContext', 'branchReview.active', mode !== 'none');
 
   if (mode === 'none' || !state) {
     statusItem.hide();
@@ -77,7 +77,7 @@ function updateUi(mode: Mode, state?: ReviewState): void {
       'Non sei piu\' sul branch volatile della review. Clic per recuperare le correzioni.'
     );
   }
-  statusItem.command = 'prReview.actions';
+  statusItem.command = 'branchReview.actions';
   statusItem.show();
 }
 
@@ -91,7 +91,7 @@ async function sync(ctx: vscode.ExtensionContext): Promise<{ state?: ReviewState
 
 /** Solo la review attiva altera davvero il repo: in pausa il workbench torna normale. */
 function tintFor(mode: Mode): string | null {
-  const cfg = vscode.workspace.getConfiguration('prReview');
+  const cfg = vscode.workspace.getConfiguration('branchReview');
   if (!cfg.get<boolean>('tintWorkbench')) { return null; }
   if (mode === 'active') { return cfg.get<string>('tintColor') || '#e2b203'; }
   if (mode === 'escaped') { return cfg.get<string>('tintColorEscaped') || '#c9372c'; }
@@ -141,12 +141,12 @@ async function run(ctx: vscode.ExtensionContext, fn: () => Promise<unknown>): Pr
 }
 
 export function activate(ctx: vscode.ExtensionContext): void {
-  statusItem = vscode.window.createStatusBarItem('prReview.status', vscode.StatusBarAlignment.Left, 100);
+  statusItem = vscode.window.createStatusBarItem('branchReview.status', vscode.StatusBarAlignment.Left, 100);
   statusItem.name = 'Branch Review';
   ctx.subscriptions.push(statusItem);
 
   ctx.subscriptions.push(
-    vscode.commands.registerCommand('prReview.start', async () => {
+    vscode.commands.registerCommand('branchReview.start', async () => {
       const { mode, state } = await sync(ctx);
       if (mode === 'suspended') {
         const go = await vscode.window.showWarningMessage(
@@ -164,7 +164,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => startReview(ctx));
     }),
 
-    vscode.commands.registerCommand('prReview.actions', async () => {
+    vscode.commands.registerCommand('branchReview.actions', async () => {
       const { state, mode } = await sync(ctx);
       if (!state || mode === 'none') {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
@@ -228,7 +228,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       else if (picked?.value === 'abort') { await run(ctx, () => abortReview(ctx, state)); }
     }),
 
-    vscode.commands.registerCommand('prReview.rebase', async () => {
+    vscode.commands.registerCommand('branchReview.rebase', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
@@ -237,7 +237,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => restartWithPicker(ctx, state));
     }),
 
-    vscode.commands.registerCommand('prReview.finish', async () => {
+    vscode.commands.registerCommand('branchReview.finish', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
@@ -246,7 +246,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => finishReview(ctx, state));
     }),
 
-    vscode.commands.registerCommand('prReview.pause', async () => {
+    vscode.commands.registerCommand('branchReview.pause', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'active' || !state) {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva da mettere in pausa.');
@@ -255,7 +255,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => pauseReview(ctx, state));
     }),
 
-    vscode.commands.registerCommand('prReview.resume', async () => {
+    vscode.commands.registerCommand('branchReview.resume', async () => {
       const { state, mode } = await sync(ctx);
       if (mode !== 'suspended' || !state) {
         vscode.window.showInformationMessage('Branch Review: nessuna review in pausa.');
@@ -264,7 +264,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => resumeReview(ctx, state));
     }),
 
-    vscode.commands.registerCommand('prReview.abort', async () => {
+    vscode.commands.registerCommand('branchReview.abort', async () => {
       const { state, mode } = await sync(ctx);
       if (mode === 'none' || !state) {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');
@@ -273,7 +273,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await run(ctx, () => abortReview(ctx, state));
     }),
 
-    vscode.commands.registerCommand('prReview.status', async () => {
+    vscode.commands.registerCommand('branchReview.status', async () => {
       const { state, mode } = await sync(ctx);
       if (!state || mode === 'none') {
         vscode.window.showInformationMessage('Branch Review: nessuna review attiva.');

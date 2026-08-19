@@ -12,7 +12,7 @@ Non è una pull request e non c'entra col remoto: la PR la apri dopo, se la apri
 2. Crea un branch volatile `_review/<tuo-branch>` e ci fa `git reset --mixed` sul **punto di fork**.
 3. Il pannello Source Control mostra sotto **Changes** tutti i file che hai toccato in questo sviluppo. Apri i diff, edita nel riquadro di destra, salva.
 
-Se il rilevamento sbaglia, la notifica d'avvio ha il pulsante *Cambia punto di partenza*: rifai la scelta a mano tenendoti le correzioni già fatte. Con `prReview.alwaysAskBase` torni a scegliere ogni volta.
+Se il rilevamento sbaglia, la notifica d'avvio ha il pulsante *Cambia punto di partenza*: rifai la scelta a mano tenendoti le correzioni già fatte. Con `branchReview.alwaysAskBase` torni a scegliere ogni volta.
 
 **Finish Review & Apply Fixes**
 
@@ -20,7 +20,7 @@ Se il rilevamento sbaglia, la notifica d'avvio ha il pulsante *Cambia punto di p
 2. Torna sul tuo branch e cancella quello volatile.
 3. Riapplica le correzioni come modifiche non committate e apre il pannello Git: scrivi il messaggio e committi tu, con i commit di sviluppo rimasti intatti.
 
-Le correzioni di review sono lavoro *in più* rispetto ai commit di sviluppo, quindi meritano un commit proprio: per questo il default è lasciartele nel working tree e non c'è nessuna opzione di amend. Se preferisci che il commit lo faccia l'estensione, metti `prReview.finishAction` su `commit`.
+Le correzioni di review sono lavoro *in più* rispetto ai commit di sviluppo, quindi meritano un commit proprio: per questo il default è lasciartele nel working tree e non c'è nessuna opzione di amend. Se preferisci che il commit lo faccia l'estensione, metti `branchReview.finishAction` su `commit`.
 
 **Pause Review** — quando devi cambiare branch a metà
 
@@ -34,7 +34,7 @@ Se esci dal branch volatile **senza** passare da Pause, l'estensione se ne accor
 
 Mentre la review è attiva, barra di stato e barra del titolo diventano **gialle**: da qualsiasi punto dell'editor vedi subito che quello non è il tuo branch normale. Se esci dal branch volatile senza mettere in pausa diventano **rosse**. In pausa tornano normali, perché in pausa il repo *è* normale.
 
-I colori vengono scritti nelle impostazioni **utente**, mai in quelle del workspace: `.vscode/settings.json` finirebbe dritto nel diff che stai rivedendo. I tuoi eventuali `workbench.colorCustomizations` vengono salvati e rimessi a posto a fine review. Si spegne con `prReview.tintWorkbench`.
+I colori vengono scritti nelle impostazioni **utente**, mai in quelle del workspace: `.vscode/settings.json` finirebbe dritto nel diff che stai rivedendo. I tuoi eventuali `workbench.colorCustomizations` vengono salvati e rimessi a posto a fine review. Si spegne con `branchReview.tintWorkbench`.
 
 ## Se hai lavoro in corso non committato
 
@@ -65,7 +65,7 @@ Se durante la review metti in stage una correzione, questa si fonde nell'indice 
 
 - La review parte solo con working tree pulito, fuori da merge/rebase in corso e non in HEAD detached.
 - Il ref del tuo branch non viene mai toccato: i commit non possono andare persi.
-- Prima di ripristinare, le correzioni vengono salvate in `.git/pr-review/*.patch` e in un commit di stash penzolante (`git stash create`), recuperabile anche se `git apply` fallisce.
+- Prima di ripristinare, le correzioni vengono salvate in `.git/branch-review/*.patch` e in un commit di stash penzolante (`git stash create`), recuperabile anche se `git apply` fallisce.
 - Se ricarichi la finestra a review attiva, lo stato viene ricontrollato contro il repo reale invece di essere creduto sulla fiducia.
 
 ## Installazione
@@ -76,8 +76,8 @@ Non serve nessun installer: il `.vsix` **è** il pacchetto di installazione (uno
 
 ```bash
 npm install
-npm run package                                        # genera pr-review-mode-0.1.0.vsix
-code --install-extension pr-review-mode-0.1.0.vsix
+npm run package                                        # genera branch-review-0.1.0.vsix
+code --install-extension branch-review-0.1.0.vsix
 ```
 
 Poi **ricarica la finestra** (`Ctrl+Shift+P` → *Reload Window*).
@@ -86,12 +86,12 @@ In alternativa dalla UI: pannello Extensions → menu `...` in alto → *Install
 
 ### Se usi più profili di VS Code
 
-Sul disco esiste **una sola copia** dell'estensione (`~/.vscode/extensions/local.pr-review-mode-0.1.0`), ma ogni profilo decide quali attivare. `code --install-extension` la registra **solo nel profilo corrente**: è il motivo per cui dopo l'installazione la vedi in un profilo e non nell'altro.
+Sul disco esiste **una sola copia** dell'estensione (`~/.vscode/extensions/local.branch-review-0.1.0`), ma ogni profilo decide quali attivare. `code --install-extension` la registra **solo nel profilo corrente**: è il motivo per cui dopo l'installazione la vedi in un profilo e non nell'altro.
 
 Per installarla in un profilo specifico:
 
 ```bash
-code --profile "Nome Profilo" --install-extension pr-review-mode-0.1.0.vsix --force
+code --profile "Nome Profilo" --install-extension branch-review-0.1.0.vsix --force
 ```
 
 I nomi dei profili sono quelli che vedi nel selettore in basso a sinistra (icona ingranaggio → *Profiles*); l'elenco completo sta in `%APPDATA%/Code/User/globalStorage/storage.json` sotto `userDataProfiles`.
@@ -99,7 +99,7 @@ I nomi dei profili sono quelli che vedi nel selettore in basso a sinistra (icona
 ### Aggiornare dopo una modifica
 
 ```bash
-npm run package && code --install-extension pr-review-mode-0.1.0.vsix --force
+npm run package && code --install-extension branch-review-0.1.0.vsix --force
 ```
 
 Il `--force` sovrascrive la versione installata anche a numero di versione invariato. Ricarica la finestra dopo. Installando da `.vsix` non ci sono aggiornamenti automatici: ogni modifica va ripacchettata e reinstallata a mano (per averli servirebbe pubblicarla, anche su un marketplace privato via Azure DevOps).
@@ -119,20 +119,20 @@ Apri la cartella in VS Code e premi `F5`: si apre una finestra Extension Develop
 - **review in pausa** → la stessa voce, non più gialla, con *Resume* e *Abort*.
 - **review fuori posto** → voce rossa: hai lasciato il branch volatile, clic per recuperare.
 
-I comandi restano tutti disponibili singolarmente in Palette (`prReview.finish`, `prReview.pause`, `prReview.resume`, `prReview.abort`, `prReview.status`) se vuoi assegnarci una scorciatoia da tastiera.
+I comandi restano tutti disponibili singolarmente in Palette (`branchReview.finish`, `branchReview.pause`, `branchReview.resume`, `branchReview.abort`, `branchReview.status`) se vuoi assegnarci una scorciatoia da tastiera.
 
 ## Impostazioni
 
 | Chiave | Default | Cosa fa |
 |---|---|---|
-| `prReview.baseBranch` | `""` | Forza il branch di partenza, saltando il rilevamento |
-| `prReview.alwaysAskBase` | `false` | Chiedi sempre invece di rilevare dal reflog |
-| `prReview.tintWorkbench` | `true` | Colora barra di stato e titolo durante la review |
-| `prReview.tintColor` | `#e2b203` | Colore della modalità review |
-| `prReview.tintColorEscaped` | `#c9372c` | Colore quando la review è fuori posto |
-| `prReview.tempBranchPrefix` | `_review/` | Prefisso del branch volatile |
-| `prReview.finishAction` | `leave` | `leave` / `commit` / `ask` |
-| `prReview.commitMessage` | `review fixes` | Messaggio proposto se `finishAction` è `commit` |
+| `branchReview.baseBranch` | `""` | Forza il branch di partenza, saltando il rilevamento |
+| `branchReview.alwaysAskBase` | `false` | Chiedi sempre invece di rilevare dal reflog |
+| `branchReview.tintWorkbench` | `true` | Colora barra di stato e titolo durante la review |
+| `branchReview.tintColor` | `#e2b203` | Colore della modalità review |
+| `branchReview.tintColorEscaped` | `#c9372c` | Colore quando la review è fuori posto |
+| `branchReview.tempBranchPrefix` | `_review/` | Prefisso del branch volatile |
+| `branchReview.finishAction` | `leave` | `leave` / `commit` / `ask` |
+| `branchReview.commitMessage` | `review fixes` | Messaggio proposto se `finishAction` è `commit` |
 
 ## Limiti noti
 
@@ -141,4 +141,3 @@ I comandi restano tutti disponibili singolarmente in Palette (`prReview.finish`,
 - Nel recupero dopo una fuga, una correzione che rendesse un file *identico* alla versione del branch in cui sei finito non verrebbe riconosciuta come tua. Caso di laboratorio, ma esiste.
 - Il menu dei branch elenca i 40 più recenti.
 - Non gestisce submodule ricorsivi né worktree multipli sullo stesso repo.
-- Gli identificatori interni (id dei comandi, chiavi di configurazione) usano ancora il prefisso `prReview` del nome originale.

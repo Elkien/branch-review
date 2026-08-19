@@ -5,7 +5,7 @@ import * as G from './git';
 import { ReviewState, saveState, clearState } from './state';
 
 export function config() {
-  return vscode.workspace.getConfiguration('prReview');
+  return vscode.workspace.getConfiguration('branchReview');
 }
 
 async function refreshScm(): Promise<void> {
@@ -219,7 +219,7 @@ export async function startReview(
     }
   }
 
-  const lastUsed = ctx.workspaceState.get<string>('prReview.lastBase');
+  const lastUsed = ctx.workspaceState.get<string>('branchReview.lastBase');
   const configured = config().get<string>('baseBranch')?.trim();
   let baseRef: string | null = null;
   let detected = false;
@@ -261,7 +261,7 @@ export async function startReview(
   const files = await G.changedFileCount(root, baseCommit, originalHead);
   const commits = await G.countCommits(root, baseCommit, originalHead);
 
-  const prefix = config().get<string>('tempBranchPrefix') ?? '_pr-review/';
+  const prefix = config().get<string>('tempBranchPrefix') ?? '_review/';
   const tempBranch = await freeTempBranchName(root, sanitizeBranch(`${prefix}${branch}`));
 
   try {
@@ -286,7 +286,7 @@ export async function startReview(
     autostash
   };
   await saveState(ctx, state);
-  await ctx.workspaceState.update('prReview.lastBase', baseRef);
+  await ctx.workspaceState.update('branchReview.lastBase', baseRef);
   await refreshScm();
   await vscode.commands.executeCommand('workbench.view.scm');
 
@@ -299,7 +299,7 @@ export async function startReview(
     )
     .then(async (a) => {
       if (a === 'Cambia punto di partenza') {
-        await vscode.commands.executeCommand('prReview.rebase');
+        await vscode.commands.executeCommand('branchReview.rebase');
       }
     });
   return state;
@@ -326,7 +326,7 @@ export async function restartWithPicker(ctx: vscode.ExtensionContext, state: Rev
 }
 
 async function patchFilePath(state: ReviewState, tag: string): Promise<string> {
-  const dir = path.join(await G.gitDir(state.root), 'pr-review');
+  const dir = path.join(await G.gitDir(state.root), 'branch-review');
   fs.mkdirSync(dir, { recursive: true });
   return path.join(dir, `${tag}-${state.startedAt}.patch`);
 }
@@ -376,7 +376,7 @@ export async function finishReview(ctx: vscode.ExtensionContext, state: ReviewSt
   }
 
   // commit penzolante di sicurezza, recuperabile anche se l'apply fallisce
-  const safety = await G.tryGitLine(state.root, 'stash', 'create', 'pr-review safety');
+  const safety = await G.tryGitLine(state.root, 'stash', 'create', 'branch-review safety');
   const patch = await captureFixes(state, 'fixes');
 
   if (!patch) {

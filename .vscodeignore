@@ -5,3 +5,5 @@ out/**
 esbuild.js
 tsconfig.json
 **/*.map
+.github/**
+.gitattributes

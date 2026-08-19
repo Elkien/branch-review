@@ -25,5 +25,5 @@ jobs:
             Scarica il `.vsix` e installalo con:
 
             ```
-            code --install-extension pr-review-mode-0.1.0.vsix
+            code --install-extension branch-review-0.1.0.vsix
             ```

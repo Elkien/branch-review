@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-const KEY = 'prReview.state.v1';
+const KEY = 'branchReview.state.v1';
 
 export interface SuspendedInfo {
   /** Patch con le sole correzioni fatte finora; null se non ne avevi ancora fatte. */
