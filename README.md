@@ -26,7 +26,9 @@ Le correzioni di review sono lavoro *in più* rispetto ai commit di sviluppo, qu
 
 Mette da parte le correzioni fatte finora in una patch, ti riporta sul tuo branch e cancella quello volatile: il repo resta **pulito** e cambi branch senza attriti. La barra di stato diventa *Review in pausa* e ti dice quante correzioni tiene da parte. Con **Resume** ricrei il branch volatile, ritrovi tutti i file in Changes e le correzioni tornano al loro posto — anche dopo giorni o dopo un riavvio di VS Code. Se nel frattempo il branch ha nuovi commit te lo dice e ricalcola il punto di fork.
 
-Se esci dal branch volatile **senza** passare da Pause, l'estensione se ne accorge sorvegliando `.git/HEAD` e ti propone il recupero: salva le sole tue correzioni, ripulisce il branch in cui sei finito e mette la review in pausa.
+Se esci dal branch volatile **senza** passare da Pause, l'estensione se ne accorge sorvegliando `.git/HEAD` e recupera da sola: salva le tue correzioni, ripulisce il branch in cui sei finito e mette la review in pausa, dicendoti cosa ha fatto. Non ti chiede nulla — a meno che sul branch di arrivo non ci siano modifiche che *non* vengono dalla review, nel qual caso chiede prima di scartarle.
+
+Copre anche il caso in cui accetti lo **Stash & Checkout** proposto da VS Code: lì le correzioni finiscono dentro uno stash `WIP on _review/...` insieme a tutto il diff del branch, e vengono estratte da quello.
 
 **Abort Review** annulla tutto e torna al tuo branch; le modifiche scartate restano comunque salvate come patch.
 
@@ -139,5 +141,6 @@ I comandi restano tutti disponibili singolarmente in Palette (`branchReview.fini
 - I file **non tracciati** creati durante la review restano sul disco ma non entrano nella patch: non vengono persi, semplicemente non fanno parte del meccanismo.
 - Una review per volta: con una in pausa non puoi aprirne un'altra, va prima ripresa o annullata.
 - Nel recupero dopo una fuga, una correzione che rendesse un file *identico* alla versione del branch in cui sei finito non verrebbe riconosciuta come tua. Caso di laboratorio, ma esiste.
+- Se il branch ha creato file nuovi, lo *Stash & Checkout* proposto da VS Code fallisce (`error: Entry '...' not uptodate`): è un limite di `git stash` con i file marcati intent-to-add. Non è un danno — resti sul branch volatile — ma il messaggio non spiega la causa. Usa Pause.
 - Il menu dei branch elenca i 40 più recenti.
 - Non gestisce submodule ricorsivi né worktree multipli sullo stesso repo.

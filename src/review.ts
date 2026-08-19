@@ -335,10 +335,16 @@ async function patchFilePath(state: ReviewState, tag: string): Promise<string> {
  * Diff verso il commit originale: cattura le correzioni anche se sono finite in stage.
  * `limitTo` serve dopo una fuga, quando il working tree e' contaminato da un altro branch.
  */
-async function captureFixes(state: ReviewState, tag: string, limitTo?: string[]): Promise<string | null> {
+async function captureFixes(
+  state: ReviewState,
+  tag: string,
+  limitTo?: string[],
+  toRef?: string
+): Promise<string | null> {
   if (limitTo && limitTo.length === 0) { return null; }
   const file = await patchFilePath(state, tag);
   const args = ['diff', '--binary', `--output=${file}`, state.originalHead];
+  if (toRef) { args.push(toRef); }
   if (limitTo) { args.push('--', ...limitTo); }
   await G.git(state.root, ...args);
   const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
@@ -570,46 +576,66 @@ export async function resumeReview(ctx: vscode.ExtensionContext, state: ReviewSt
  */
 export async function recoverFromEscape(ctx: vscode.ExtensionContext, state: ReviewState): Promise<void> {
   const where = (await G.currentBranch(state.root)) ?? 'HEAD detached';
-  const mine = await escapedFixPaths(state).catch(() => []);
-  const fixes = mine.length;
+  const stash = await G.stashOfBranch(state.root, state.tempBranch).catch(() => null);
 
-  const choice = await vscode.window.showWarningMessage(
-    `Hai lasciato la review di "${state.originalBranch}" e ora sei su "${where}".`,
-    {
-      modal: true,
-      detail:
-        `Git si e' portato dietro il diff del branch in review, mescolato alle tue correzioni.\n\n` +
-        `Posso metterla in pausa: salvo ${fixes} correzioni da parte e ripulisco "${where}", ` +
-        `cosi' riprendi la review quando vuoi.`
-    },
-    'Sospendi e ripulisci',
-    'Lascia tutto com’è'
-  );
-  if (choice !== 'Sospendi e ripulisci') {
-    return; // scelta consapevole: lo stato resta attivo e ci ripensa al prossimo comando
-  }
+  let patch: string | null = null;
+  let fixes = 0;
+  let detail: string;
 
-  const patch = await captureFixes(state, 'suspended', mine);
-  const strays = await G.addedFiles(state.root, state.baseCommit, state.originalHead);
+  if (stash) {
+    // VS Code ha stashato l'intera review: le correzioni stanno nello stash, non nel working tree
+    fixes = (await G.diffNamesRange(state.root, state.originalHead, stash).catch(() => [])).length;
+    patch = await captureFixes(state, 'suspended', undefined, stash);
+    const idx = await G.stashIndexOf(state.root, stash);
+    if (idx !== null) { await G.tryGitLine(state.root, 'stash', 'drop', `stash@{${idx}}`); }
+    detail = `Le avevo trovate nello stash creato da VS Code (recuperabile comunque con: git stash apply ${stash}).`;
+  } else {
+    const mine = await escapedFixPaths(state).catch(() => []);
+    fixes = mine.length;
+    patch = await captureFixes(state, 'suspended', mine);
 
-  await G.tryGitLine(state.root, 'checkout', '--force', where);
-  // i file che esistono solo nel branch in review restano untracked: vanno via, sono salvi nei suoi commit
-  const untracked = new Set((await G.workingTreeState(state.root)).untracked);
-  for (const f of strays) {
-    if (untracked.has(f)) {
-      try {
-        fs.rmSync(path.join(state.root, f), { force: true });
-      } catch {
-        // se non si cancella, resta un file di troppo: non e' una perdita di dati
+    // il force checkout cancella le modifiche: passa liscio solo se sono tutte trascinamento
+    const fromReview = new Set(
+      await G.diffNamesRange(state.root, state.baseCommit, state.originalHead).catch(() => [])
+    );
+    const foreign = (await G.workingTreeState(state.root).catch(() => ({ tracked: [] as string[] }))).tracked.filter(
+      (p) => !fromReview.has(p)
+    );
+    if (foreign.length > 0) {
+      const go = await vscode.window.showWarningMessage(
+        `Su "${where}" ci sono ${foreign.length} file modificati che non vengono dalla review.`,
+        {
+          modal: true,
+          detail: `Per ripulire il branch dovrei scartarli:\n${foreign.slice(0, 10).join('\n')}${foreign.length > 10 ? '\n…' : ''}`
+        },
+        'Scarta e recupera la review'
+      );
+      if (go !== 'Scarta e recupera la review') { return; }
+    }
+
+    const strays = await G.addedFiles(state.root, state.baseCommit, state.originalHead).catch(() => []);
+    await G.tryGitLine(state.root, 'checkout', '--force', where);
+    // i file che esistono solo nel branch in review restano untracked: sono salvi nei suoi commit
+    const untracked = new Set((await G.workingTreeState(state.root).catch(() => ({ untracked: [] as string[] }))).untracked);
+    for (const f of strays) {
+      if (untracked.has(f)) {
+        try {
+          fs.rmSync(path.join(state.root, f), { force: true });
+        } catch {
+          // un file di troppo rimasto sul disco non e' una perdita di dati
+        }
       }
     }
+    detail = `"${where}" e' stato ripulito dal diff che si era portato dietro.`;
   }
-  await G.tryGitLine(state.root, 'branch', '-D', state.tempBranch);
 
+  await G.tryGitLine(state.root, 'branch', '-D', state.tempBranch);
   await saveState(ctx, { ...state, suspended: { patch, fixes, at: Date.now() } });
   await refreshScm();
+
   vscode.window.showInformationMessage(
-    `Review di "${state.originalBranch}" messa in pausa${fixes > 0 ? ` con ${fixes} correzioni salvate` : ''}. "${where}" e' pulito.`
+    `Review di "${state.originalBranch}" messa in pausa: ${fixes === 0 ? 'nessuna correzione' : `${fixes} ${fixes === 1 ? 'correzione salvata' : 'correzioni salvate'}`}. ` +
+      `${detail} Riprendila dalla barra di stato.`
   );
 }
 

@@ -189,6 +189,25 @@ export async function diffNames(root: string, ref: string): Promise<string[]> {
   return out.split('\0').filter((p) => p !== '');
 }
 
+export async function diffNamesRange(root: string, from: string, to: string): Promise<string[]> {
+  const out = await git(root, 'diff', '--name-only', '-z', from, to);
+  return out.split('\0').filter((p) => p !== '');
+}
+
+/** Lo stash che VS Code crea se accetti "Stash & Checkout" mentre la review è attiva. */
+export async function stashOfBranch(root: string, branch: string): Promise<string | null> {
+  const out = await tryGitLine(root, 'stash', 'list', '--format=%H%x09%gs');
+  if (!out) { return null; }
+  const needle = ` on ${branch}:`.toLowerCase();
+  for (const line of out.split('\n')) {
+    const tab = line.indexOf('\t');
+    if (tab < 0) { continue; }
+    const sha = line.slice(0, tab).trim();
+    if (sha && line.slice(tab).toLowerCase().includes(needle)) { return sha; }
+  }
+  return null;
+}
+
 /** File creati dal branch: vanno marcati intent-to-add per non risultare untracked. */
 export async function addedFiles(root: string, from: string, to: string): Promise<string[]> {
   const out = await git(root, 'diff', '--name-only', '--diff-filter=A', '-z', from, to);
