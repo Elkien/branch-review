@@ -20,7 +20,7 @@ If you leave the scratch branch without pausing, the extension notices and recov
 ## How it works, and why
 
 - **`merge-base` with the starting branch, not its tip.** You see only your own commits, and there is never a conflict to resolve.
-- **Starting branch from HEAD's reflog** (`checkout: moving from X to Y`): git records it nowhere else. That info is local and short-lived, so it is validated and, if it does not hold up, you are asked.
+- **Starting point from the branch's own reflog.** `git reflog show <branch>` ends with `branch: Created from <ref>`, and that entry carries the very commit the branch was cut at: it is the one place git writes the fork down instead of leaving it to be inferred from the graph. A later rebase re-anchors the branch and shows up as `rebase ... onto <sha>`, so the newest anchor wins. HEAD's reflog is only the fallback, because a branch created without checking it out leaves no trace there. Reflogs are local and expire, so the answer is validated against HEAD and, if it does not hold up, you are asked.
 - **`reset --mixed`, not `--soft`.** With files staged, VS Code opens the right-hand side of the diff read-only, so you could not edit.
 - **`git add -N` on files the branch created**, otherwise they would go untracked and the final patch would delete them.
 - **Fixes computed against the original commit**, not with plain `git diff`: that way they survive being staged mid-review.
@@ -52,7 +52,7 @@ To hack on it: open the folder and hit `F5` (`npm run watch` to rebuild on save)
 | Key | Default | |
 |---|---|---|
 | `branchReview.baseBranch` | `""` | Force the starting branch, skipping detection |
-| `branchReview.alwaysAskBase` | `false` | Always ask instead of detecting from the reflog |
+| `branchReview.alwaysAskBase` | `false` | Always ask instead of reading the reflog |
 | `branchReview.tintWorkbench` | `true` | Tint status bar and title bar during a review |
 | `branchReview.tintColor` | `#e2b203` | Colour of review mode |
 | `branchReview.tintColorEscaped` | `#c9372c` | Colour when the review is adrift |

@@ -139,10 +139,42 @@ export async function localBranches(root: string, head: string, limit = 40): Pro
   );
 }
 
+export interface BranchOrigin {
+  /** Commit the branch was anchored at. */
+  commit: string;
+  /** Ref named by the reflog entry: "main", "HEAD", "HEAD~2", a sha... */
+  from: string | null;
+  reason: 'created' | 'rebase';
+}
+
 /**
- * Where this branch came from. Git does not record it in the graph, but HEAD's reflog does:
- * the oldest checkout entry into this branch is its creation.
+ * Where this branch starts, straight from its own reflog: the oldest entry is
+ * "branch: Created from X" and carries the very commit the branch was cut at.
+ * A later rebase re-anchors it, so the newest "rebase ... onto <sha>" wins.
  * Local and short-lived info: missing in fresh clones, expires with the reflog.
+ */
+export async function branchOrigin(root: string, branch: string): Promise<BranchOrigin | null> {
+  const out = await tryGitLine(root, 'reflog', 'show', '--format=%H%x09%gs', `refs/heads/${branch}`);
+  if (!out) { return null; }
+  const lines = out.split('\n').filter((l) => l.trim() !== ''); // newest first
+
+  for (const line of lines) {
+    const m = /^[0-9a-f]+\t.*rebase.*\bonto ([0-9a-f]{7,40})/.exec(line);
+    if (m) { return { commit: m[1], from: null, reason: 'rebase' }; }
+  }
+
+  const oldest = lines[lines.length - 1];
+  const created = /^([0-9a-f]+)\t(?:branch|Branch): [Cc]reated from (.+)$/.exec(oldest);
+  if (created) { return { commit: created[1], from: created[2].trim(), reason: 'created' }; }
+
+  // clone or fetch created it: the oldest sha is still the earliest position we know of
+  const first = /^([0-9a-f]+)\t/.exec(oldest);
+  return first ? { commit: first[1], from: null, reason: 'created' } : null;
+}
+
+/**
+ * Fallback when the branch reflog says nothing useful: HEAD's reflog, oldest checkout into it.
+ * Weaker, because a branch created without checking it out leaves no trace here.
  */
 export async function parentFromReflog(root: string, branch: string): Promise<string | null> {
   const out = await tryGitLine(root, 'reflog', 'show', 'HEAD', '-n', '500', '--format=%gs');
@@ -181,6 +213,21 @@ export async function mergeBase(root: string, a: string, b: string): Promise<str
 
 export async function branchExists(root: string, name: string): Promise<boolean> {
   return (await tryGitLine(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`)) !== null;
+}
+
+/** True for a local branch or a remote-tracking one: both are usable as a base. */
+export async function refExists(root: string, name: string): Promise<boolean> {
+  if (await branchExists(root, name)) { return true; }
+  return (await tryGitLine(root, 'rev-parse', '--verify', '--quiet', `refs/remotes/${name}`)) !== null;
+}
+
+export async function isAncestor(root: string, a: string, b: string): Promise<boolean> {
+  try {
+    await git(root, 'merge-base', '--is-ancestor', a, b);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Paths where the working tree differs from a ref. */

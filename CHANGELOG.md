@@ -13,8 +13,10 @@ First release.
 
 - **Start Interactive Review**: shows every file the branch touched under *Changes*,
   editable straight from the diff, via a scratch branch reset onto the fork point.
-- **Starting branch detection** from HEAD's reflog, falling back to a manual pick:
-  the menu lists local branches ordered by nearest fork point.
+- **Starting point detection** from the branch reflog (`branch: Created from <ref>`,
+  re-anchored by any later `rebase ... onto <sha>`), which pins the fork commit even
+  when the parent branch was never checked out or no longer exists. Falls back to
+  HEAD's reflog and then to a manual pick listing local branches by nearest fork point.
 - **Finish Review & Apply Fixes**: carries the fixes back onto the original branch as
   uncommitted changes, leaving the development commits untouched.
 - **Pause / Resume**: suspends the review leaving the repo clean so you can switch

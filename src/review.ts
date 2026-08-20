@@ -141,14 +141,48 @@ async function enterReviewMode(root: string, tempBranch: string, baseCommit: str
   }
 }
 
-/** The starting branch per the reflog, kept only if it holds up against HEAD. */
-async function detectParent(root: string, branch: string): Promise<string | null> {
-  const candidate = await G.parentFromReflog(root, branch).catch(() => null);
-  if (!candidate || !(await G.branchExists(root, candidate))) { return null; }
-  const fork = await G.mergeBase(root, candidate, 'HEAD');
+export interface DetectedBase {
+  /** What to show and to re-resolve later: a branch name, or a sha when there is no name. */
+  ref: string;
+  commit: string;
+}
+
+/**
+ * Where the current branch starts, without asking. The branch reflog says it outright:
+ * "branch: Created from <ref>" plus the commit it was cut at.
+ * When that ref still exists we go through merge-base, so a later merge from it
+ * does not drag its commits into the review; otherwise the recorded commit is enough.
+ */
+async function detectBase(root: string, branch: string): Promise<DetectedBase | null> {
+  const origin = await G.branchOrigin(root, branch).catch(() => null);
+
+  if (origin?.from && origin.from !== 'HEAD' && (await G.refExists(root, origin.from))) {
+    const viaRef = await usableBase(root, origin.from);
+    if (viaRef) { return viaRef; }
+  }
+  if (origin && (await isUsableCommit(root, origin.commit))) {
+    return { ref: origin.commit.slice(0, 8), commit: origin.commit };
+  }
+
+  // the branch reflog is gone or stale: fall back to HEAD's reflog
+  const parent = await G.parentFromReflog(root, branch).catch(() => null);
+  if (parent && (await G.branchExists(root, parent))) {
+    return usableBase(root, parent);
+  }
+  return null;
+}
+
+/** A base is usable only if HEAD has commits after it. */
+async function usableBase(root: string, ref: string): Promise<DetectedBase | null> {
+  const fork = await G.mergeBase(root, ref, 'HEAD');
   if (!fork) { return null; }
-  const ahead = await G.countCommits(root, fork, 'HEAD');
-  return ahead > 0 ? candidate : null;
+  return (await G.countCommits(root, fork, 'HEAD')) > 0 ? { ref, commit: fork } : null;
+}
+
+async function isUsableCommit(root: string, commit: string): Promise<boolean> {
+  if (!(await G.resolveCommit(root, commit))) { return false; } // rewritten away by a rebase
+  if (!(await G.isAncestor(root, commit, 'HEAD'))) { return false; }
+  return (await G.countCommits(root, commit, 'HEAD')) > 0;
 }
 
 function stashNote(state: ReviewState, restored: boolean): string {
@@ -221,35 +255,38 @@ export async function startReview(
 
   const lastUsed = ctx.workspaceState.get<string>('branchReview.lastBase');
   const configured = config().get<string>('baseBranch')?.trim();
-  let baseRef: string | null = null;
+  const auto = !forcePick && !config().get<boolean>('alwaysAskBase');
+  let base: DetectedBase | null = null;
   let detected = false;
 
-  if (!forcePick && !config().get<boolean>('alwaysAskBase')) {
-    baseRef = configured || (await detectParent(root, branch));
-    detected = !!baseRef && !configured;
-  }
-  if (!baseRef) {
-    baseRef = await pickBaseBranch(root, branch, lastUsed);
-  }
-  if (!baseRef) {
-    await restoreAutostash(root, autostash);
-    return null;
+  if (auto && !configured) {
+    base = await detectBase(root, branch);
+    detected = !!base;
   }
 
-  const baseTip = await G.resolveCommit(root, baseRef);
-  if (!baseTip) {
-    vscode.window.showErrorMessage(`Branch Review: ref "${baseRef}" cannot be resolved.`);
-    await restoreAutostash(root, autostash);
-    return null;
+  if (!base) {
+    const ref = auto && configured ? configured : await pickBaseBranch(root, branch, lastUsed);
+    if (!ref) {
+      await restoreAutostash(root, autostash);
+      return null;
+    }
+    const tip = await G.resolveCommit(root, ref);
+    if (!tip) {
+      vscode.window.showErrorMessage(`Branch Review: ref "${ref}" cannot be resolved.`);
+      await restoreAutostash(root, autostash);
+      return null;
+    }
+    // always the fork point, never the tip: you see only your work and never hit a conflict
+    const fork = await G.mergeBase(root, tip, 'HEAD');
+    if (!fork) {
+      vscode.window.showErrorMessage(`Branch Review: "${ref}" has no common history with "${branch}".`);
+      await restoreAutostash(root, autostash);
+      return null;
+    }
+    base = { ref, commit: fork };
   }
 
-  // always the fork point, never the tip: you see only your work and never hit a conflict
-  const baseCommit = await G.mergeBase(root, baseTip, 'HEAD');
-  if (!baseCommit) {
-    vscode.window.showErrorMessage(`Branch Review: "${baseRef}" has no common history with "${branch}".`);
-    await restoreAutostash(root, autostash);
-    return null;
-  }
+  const { ref: baseRef, commit: baseCommit } = base;
 
   const originalHead = await G.headCommit(root);
   if (baseCommit === originalHead) {
